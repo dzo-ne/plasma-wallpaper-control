@@ -6,8 +6,8 @@ A standalone wallpaper plugin and management utility for KDE Plasma 6 that provi
 
 ## Features
 
-- **Interactive Cropping and Panning**: Real-time interactive crop box with 4-corner resizing handles, rule-of-thirds grid, and drag-and-pan positioning.
-- **Rotation**: Rotate the image clockwise or anticlockwise in 90° steps from the crop dialog or the Plasma settings page; the crop box follows the rotation.
+- **Interactive Cropping and Panning**: Real-time interactive crop box with 4-corner resizing handles, rule-of-thirds grid, drag-and-pan positioning, and `Ctrl + Wheel` zoom. The settings canvas scales with the window, and plain mouse wheel scrolls the page.
+- **Rotation**: Rotate the image clockwise or anticlockwise in 90° steps from the **Rotation** controls in the crop dialog or the Plasma settings page. Rotation applies to the desktop, lockscreen, and SDDM. On a quarter turn the crop box keeps its aspect ratio, stays near where you placed it, and fills the rotated image's width; a 180° turn keeps the selection exactly.
 - **Screen & Custom Aspect Ratios**: Constrain crops to active display screen proportions (e.g. 16:9, 16:10, 21:9, 4:3, 1:1, 9:16) or freeform dimensions.
 - **Seamless Dolphin Integration**: Integrates directly into Dolphin with a top-level "Set as Wallpaper…" context menu action to open the interactive crop & pan selector.
 - **Desktop, Lockscreen & SDDM Support**: Apply cropped wallpapers directly to the active desktop, lockscreen, SDDM login screen, or all three simultaneously.
@@ -53,12 +53,12 @@ kpackagetool6 --type Plasma/Wallpaper --upgrade .
 ### 1. From Desktop Settings
 1. Right-click the desktop and select **Configure Desktop and Wallpaper...**
 2. In the **Wallpaper Type** dropdown, select **Wallpaper Control**.
-3. Choose an image, adjust the crop box or aspect ratio, and click **Apply**.
+3. Choose an image, optionally rotate it with the **Rotation** buttons, adjust the crop box or aspect ratio under **Crop**, and click **Apply**.
 
 ### 2. From Dolphin File Manager
 1. Right-click any image file in Dolphin.
 2. Select **Set as Wallpaper…**
-3. Adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen (SDDM)**), and click **Apply**.
+3. Optionally rotate the image with the **Rotation** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen (SDDM)**), and click **Apply**.
 4. If SDDM is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login manager.
 
 ## Uninstallation
