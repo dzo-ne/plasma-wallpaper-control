@@ -171,13 +171,17 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
+            // Crop controls (the crop box)
             QQC2.Label {
-                text: "Aspect Ratio:"
+                text: "Crop:"
             }
 
             QQC2.ComboBox {
                 id: aspectCombo
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: "Aspect ratio"
                 model: [
                     { text: `Current Screen (${windowRoot.screenAspect.toFixed(2)}:1)`, mode: 0 },
                     { text: "Free", mode: 1 },
@@ -198,8 +202,6 @@ Rectangle {
                 }
             }
 
-            Item { Layout.fillWidth: true } // spacer
-
             QQC2.Button {
                 text: "Fit Screen"
                 icon.name: "zoom-fit-best"
@@ -216,6 +218,35 @@ Rectangle {
                 text: "Reset"
                 icon.name: "edit-reset"
                 onClicked: resetCrop()
+            }
+
+            Item { Layout.fillWidth: true } // spacer
+
+            // Image controls (rotate the image itself, not the crop box)
+            QQC2.Label {
+                text: "Rotation:"
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-left"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Rotate anticlockwise"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: windowRoot.rotateImage(-90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-right"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Rotate clockwise"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: windowRoot.rotateImage(90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
             }
         }
 
@@ -594,29 +625,6 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
-
-            // Image controls (rotate the image itself, not the selection)
-            QQC2.ToolButton {
-                icon.name: "object-rotate-left"
-                display: QQC2.AbstractButton.IconOnly
-                text: "Rotate anticlockwise"
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: windowRoot.rotateImage(-90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: text
-            }
-
-            QQC2.ToolButton {
-                icon.name: "object-rotate-right"
-                display: QQC2.AbstractButton.IconOnly
-                text: "Rotate clockwise"
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: windowRoot.rotateImage(90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: text
-            }
 
             QQC2.Label {
                 text: {

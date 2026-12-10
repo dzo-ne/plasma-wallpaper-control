@@ -311,13 +311,16 @@ ColumnLayout {
 
         // Aspect Ratio & Sizing Controls
         RowLayout {
-            Kirigami.FormData.label: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Crop Aspect Ratio:")
+            Kirigami.FormData.label: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Crop:")
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.ComboBox {
                 id: aspectCombo
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Aspect ratio")
                 model: [
                     { text: (typeof i18nd !== "undefined" ? i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Current Screen (%1:1)", root.screenAspect.toFixed(2)) : `Current Screen (${root.screenAspect.toFixed(2)}:1)`), mode: 0 },
                     { text: "Free", mode: 1 },
@@ -354,6 +357,34 @@ ColumnLayout {
                 text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Reset")
                 icon.name: "edit-reset"
                 onClicked: resetCrop()
+            }
+        }
+
+        // Image controls (rotate the image itself, not the crop box)
+        RowLayout {
+            Kirigami.FormData.label: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotation:")
+            spacing: 0
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-left"
+                display: QQC2.AbstractButton.IconOnly
+                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate anticlockwise")
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: root.rotateImage(-90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-right"
+                display: QQC2.AbstractButton.IconOnly
+                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate clockwise")
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: root.rotateImage(90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
             }
         }
     }
@@ -794,34 +825,6 @@ ColumnLayout {
         Layout.topMargin: Kirigami.Units.smallSpacing
         Layout.bottomMargin: isNonSrgbProfile ? Kirigami.Units.smallSpacing : Kirigami.Units.largeSpacing
 
-        // Image controls (rotate the image itself, not the selection), bottom left
-        RowLayout {
-            id: imageControls
-            spacing: 0
-
-            QQC2.ToolButton {
-                icon.name: "object-rotate-left"
-                display: QQC2.AbstractButton.IconOnly
-                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate anticlockwise")
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: root.rotateImage(-90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: text
-            }
-
-            QQC2.ToolButton {
-                icon.name: "object-rotate-right"
-                display: QQC2.AbstractButton.IconOnly
-                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate clockwise")
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: root.rotateImage(90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: text
-            }
-        }
-
         Item { Layout.fillWidth: true }
 
         QQC2.Label {
@@ -848,9 +851,6 @@ ColumnLayout {
         }
 
         Item { Layout.fillWidth: true }
-
-        // Same width as imageControls so the stats label stays centred
-        Item { Layout.preferredWidth: imageControls.implicitWidth }
     }
 
     Plasma5Support.DataSource {
