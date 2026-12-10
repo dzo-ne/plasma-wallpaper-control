@@ -45,6 +45,16 @@ To eliminate drift and ensure resolution independence across multi-monitor setup
 
 ---
 
+### Rotation
+`Rotation` (0/90/180/270 degrees clockwise) is applied before cropping, so `CropX/Y/Width/Height` are normalized relative to the **rotated (displayed) image**. `contents/ui/rotation.js` (`.pragma library`) holds the pure helpers shared by all three components:
+
+- `rotatedSize(iw, ih, rot)`: displayed size; width and height swap at 90/270. All crop math in `config.qml` and `CropDialogWindow.qml` (viewport, `fitToScreenCrop`, `enforceCurrentAspectRatio`, info label) uses this rotated size, never the raw `implicitWidth`/`implicitHeight` directly.
+- `projectCrop(crop, delta)`: exact projection of a box when the image turns by `delta`. Clockwise 90: `(1-y-h, x, h, w)`; anticlockwise 90: `(y, 1-x-w, h, w)`; 180: `(1-x-w, 1-y-h, w, h)`.
+- `rotateCrop(crop, delta, imgW, imgH, targetAspect)`: what the rotate buttons use. 180° is exact. On a quarter turn the box centre is projected and the box is rebuilt around it with about the same pixel area and the same aspect (the locked ratio, or the box's own pixel aspect in Free mode), shrunk and shifted minimally to stay inside the image. It never recentres to the image or refits to the maximum size, and rotating never calls `fitToScreenCrop`/`enforceCurrentAspectRatio` (those only run on image load or explicit user actions).
+- `cropToRaw(crop, rot)`: inverse rotation to raw-file space, used by `main.qml` to compute `sourceClipRect` from `imageProbe`'s raw size.
+
+`main.qml` centers `wallpaperImage`, sets `rotation:` and swaps its width/height at 90/270 so `PreserveAspectCrop`/`Stretch` still fill the screen. Selecting a new image (desktop drag-drop, file/path input in `config.qml`, new image in the crop dialog) resets `Rotation` to 0; opening settings with an existing image never writes `cfg_*`.
+
 ## 3. Zero-Flicker Dual-Layer Image Preview
 
 ### Problem Solved
@@ -68,7 +78,8 @@ Both `config.qml` and `CropDialogWindow.qml` use a **stacked dual-layer image ar
 ```
 
 - **Instant Zero-Latency Toggling:** Toggling `useSrgbFix` mutates `srgbPreviewImage.visible` instantaneously (0ms GPU state toggle).
-- **Persistent Geometry Anchoring:** All viewport geometry, drag handlers, and dimension labels bind exclusively to `rawPreviewImage.implicitWidth` and `rawPreviewImage.implicitHeight`.
+- **Persistent Geometry Anchoring:** All viewport geometry, drag handlers, and dimension labels bind exclusively to `rawPreviewImage.implicitWidth` and `rawPreviewImage.implicitHeight` (via `rotatedImageSize`, which only swaps them for 90/270 rotation).
+- **Rotating Wrapper:** Both layers live inside one `previewRotator` item that is centered in the canvas and rotated by `cfg_Rotation`; its width/height are swapped at 90/270 so the rotated layers still fit. The layer stacking, visibility rules and absence of fades are unchanged.
 - **Targeted Loading Indicators:**
   - Full-canvas `loadingOverlay` is shown **only** on the initial cold load of an un-cached image from disk.
   - On-demand background sRGB conversion displays a compact 16×16 `QQC2.BusyIndicator` next to the `sRGB` switch without darkening or obscuring the canvas.

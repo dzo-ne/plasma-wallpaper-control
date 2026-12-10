@@ -7,6 +7,7 @@ A standalone wallpaper plugin and management utility for KDE Plasma 6 that provi
 ## Features
 
 - **Interactive Cropping and Panning**: Real-time interactive crop box with 4-corner resizing handles, rule-of-thirds grid, and drag-and-pan positioning.
+- **Rotation**: Rotate the image clockwise or anticlockwise in 90° steps from the crop dialog or the Plasma settings page; the crop box follows the rotation.
 - **Screen & Custom Aspect Ratios**: Constrain crops to active display screen proportions (e.g. 16:9, 16:10, 21:9, 4:3, 1:1, 9:16) or freeform dimensions.
 - **Seamless Dolphin Integration**: Integrates directly into Dolphin with a top-level "Set as Wallpaper…" context menu action to open the interactive crop & pan selector.
 - **Desktop, Lockscreen & SDDM Support**: Apply cropped wallpapers directly to the active desktop, lockscreen, SDDM login screen, or all three simultaneously.
