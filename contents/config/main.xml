@@ -34,6 +34,10 @@
       <label>Selected aspect ratio preset mode (0: Screen, 1: Free, 2: 16:9, 3: 16:10, 4: 21:9, 5: 4:3, 6: 1:1, 7: 9:16)</label>
       <default>0</default>
     </entry>
+    <entry name="Rotation" type="int">
+      <label>Image rotation in degrees clockwise (0, 90, 180 or 270); crop values are relative to the rotated image</label>
+      <default>0</default>
+    </entry>
     <entry name="Color" type="Color">
       <label>Fallback background matte color</label>
       <default>#000000</default>
