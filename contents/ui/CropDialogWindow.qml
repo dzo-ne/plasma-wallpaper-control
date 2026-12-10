@@ -198,24 +198,6 @@ Rectangle {
                 }
             }
 
-            QQC2.Button {
-                icon.name: "object-rotate-left"
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: windowRoot.rotateImage(-90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: "Rotate anticlockwise"
-            }
-
-            QQC2.Button {
-                icon.name: "object-rotate-right"
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: windowRoot.rotateImage(90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: "Rotate clockwise"
-            }
-
             Item { Layout.fillWidth: true } // spacer
 
             QQC2.Button {
@@ -612,6 +594,29 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
+
+            // Image controls (rotate the image itself, not the selection)
+            QQC2.ToolButton {
+                icon.name: "object-rotate-left"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Rotate anticlockwise"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: windowRoot.rotateImage(-90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-right"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Rotate clockwise"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: windowRoot.rotateImage(90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
 
             QQC2.Label {
                 text: {

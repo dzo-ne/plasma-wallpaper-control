@@ -339,24 +339,6 @@ ColumnLayout {
             }
 
             QQC2.Button {
-                icon.name: "object-rotate-left"
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: root.rotateImage(-90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate anticlockwise")
-            }
-
-            QQC2.Button {
-                icon.name: "object-rotate-right"
-                enabled: rawPreviewImage.status === Image.Ready
-                onClicked: root.rotateImage(90)
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate clockwise")
-            }
-
-            QQC2.Button {
                 text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Fit Screen")
                 icon.name: "zoom-fit-best"
                 onClicked: fitToScreenCrop(false)
@@ -812,6 +794,34 @@ ColumnLayout {
         Layout.topMargin: Kirigami.Units.smallSpacing
         Layout.bottomMargin: isNonSrgbProfile ? Kirigami.Units.smallSpacing : Kirigami.Units.largeSpacing
 
+        // Image controls (rotate the image itself, not the selection), bottom left
+        RowLayout {
+            id: imageControls
+            spacing: 0
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-left"
+                display: QQC2.AbstractButton.IconOnly
+                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate anticlockwise")
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: root.rotateImage(-90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-rotate-right"
+                display: QQC2.AbstractButton.IconOnly
+                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate clockwise")
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: root.rotateImage(90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+        }
+
         Item { Layout.fillWidth: true }
 
         QQC2.Label {
@@ -838,6 +848,9 @@ ColumnLayout {
         }
 
         Item { Layout.fillWidth: true }
+
+        // Same width as imageControls so the stats label stays centred
+        Item { Layout.preferredWidth: imageControls.implicitWidth }
     }
 
     Plasma5Support.DataSource {
