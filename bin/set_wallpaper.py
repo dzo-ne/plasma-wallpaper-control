@@ -385,18 +385,18 @@ def launch_crop_dialog(image_path):
     class Bridge(QObject):
         contextMenuChanged = pyqtSignal()
 
-        @pyqtSlot(float, float, float, float, str, bool, bool, bool, result=bool)
-        def applyTargets(self, x, y, w, h, chosen_path, do_desktop, do_lockscreen, do_sddm):
+        @pyqtSlot(float, float, float, float, str, bool, bool, bool, int, result=bool)
+        def applyTargets(self, x, y, w, h, chosen_path, do_desktop, do_lockscreen, do_sddm, rotation):
             target = chosen_path if chosen_path else raw_path
             success = True
             if do_desktop:
-                if not set_desktop_wallpaper(target, x, y, w, h):
+                if not set_desktop_wallpaper(target, x, y, w, h, rotation):
                     success = False
             if do_lockscreen:
-                if not set_lockscreen_wallpaper(target, x, y, w, h):
+                if not set_lockscreen_wallpaper(target, x, y, w, h, rotation):
                     success = False
             if do_sddm:
-                if not set_sddm_wallpaper(target, x, y, w, h):
+                if not set_sddm_wallpaper(target, x, y, w, h, rotation):
                     success = False
             return success
 

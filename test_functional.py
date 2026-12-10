@@ -180,6 +180,58 @@ def test_rotation_logic(engine):
         os.remove(src)
     print("[✓] cropToRaw matches the Python export mapping for all rotations")
 
+def test_dialog_rotation(engine):
+    from PyQt6.QtCore import QEventLoop
+    print("\n--- Running rotation tests on CropDialogWindow.qml ---")
+    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath("contents/ui/CropDialogWindow.qml")))
+    dlg = component.createWithInitialProperties({"cfg_Image": "file:///tmp/wallpaper_sample_16_9.png"})
+    assert dlg is not None, [e.toString() for e in component.errors()]
+    loop = QEventLoop()
+    QTimer.singleShot(400, loop.quit)
+    loop.exec()
+
+    def crop():
+        return [dlg.property(k) for k in ("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight")]
+
+    def close(a, b):
+        return all(abs(x - y) < 1e-9 for x, y in zip(a, b))
+
+    # Locked 4:3 ratio, selection away from the centre: the box follows the image (centre projected,
+    # ratio and area kept) and nothing refits or recenters it afterwards
+    dlg.setProperty("cfg_AspectRatioMode", 5)
+    x, y, w, h = 0.1, 0.2, 0.3, 0.3 * 3840 / 2160 * 3 / 4
+    for k, v in zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), (x, y, w, h)):
+        dlg.setProperty(k, v)
+    assert dlg.property("cfg_Rotation") == 0
+    size0 = dlg.property("rotatedImageSize").toVariant()
+    assert (size0["width"], size0["height"]) == (3840, 2160), size0
+
+    dlg.rotateImage(90)
+    assert dlg.property("cfg_Rotation") == 90
+    size90 = dlg.property("rotatedImageSize").toVariant()
+    assert (size90["width"], size90["height"]) == (2160, 3840), size90
+    after = crop()
+    assert abs(after[2] * 2160 / (after[3] * 3840) - 4 / 3) < 1e-9, after
+    assert abs((after[0] + after[2] / 2) - (1 - y - h / 2)) < 1e-9 and abs((after[1] + after[3] / 2) - (x + w / 2)) < 1e-9, after
+    assert abs(after[2] * 2160 * after[3] * 3840 - w * 3840 * h * 2160) < 1e-3
+    assert dlg.property("cfg_AspectRatioMode") == 5
+    QTimer.singleShot(200, loop.quit)
+    loop.exec()
+    assert close(crop(), after), f"selection changed after rotating: {crop()} vs {after}"
+
+    # 180 degrees is exact; free mode keeps the box's own aspect
+    dlg.setProperty("cfg_AspectRatioMode", 1)
+    dlg.rotateImage(90)  # now 180 total
+    assert dlg.property("cfg_Rotation") == 180
+    before = crop()
+    dlg.rotateImage(-90)
+    assert dlg.property("cfg_Rotation") == 90
+    assert abs(crop()[2] * 2160 / (crop()[3] * 3840) - before[2] * 3840 / (before[3] * 2160)) < 1e-9
+    for _ in range(3):
+        dlg.rotateImage(90)
+    assert dlg.property("cfg_Rotation") == 0
+    print("[✓] Dialog rotateImage keeps the box centre/aspect/area and never refits it")
+
 def test_config_logic():
     app = QApplication(sys.argv)
     create_dummy_images()
@@ -277,6 +329,7 @@ def test_config_logic():
     print("[✓] Responsive canvasHeight scales dynamically with window size")
 
     test_rotation_logic(engine)
+    test_dialog_rotation(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True
