@@ -115,6 +115,60 @@ def test_export_cropped_image():
         if os.path.isfile(src_tmp):
             os.remove(src_tmp)
 
+def test_export_rotation():
+    print("[*] Testing export_cropped_image() rotation ...")
+    RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
+    # 40x20 image, one colour per quadrant: TL red, TR green, BL blue, BR yellow
+    test_img = Image.new("RGB", (40, 20), color=RED)
+    for x in range(40):
+        for y in range(20):
+            if x >= 20 and y < 10:
+                test_img.putpixel((x, y), GREEN)
+            elif x < 20 and y >= 10:
+                test_img.putpixel((x, y), BLUE)
+            elif x >= 20 and y >= 10:
+                test_img.putpixel((x, y), YELLOW)
+    src_tmp = tempfile.mktemp(suffix=".png")
+    test_img.save(src_tmp)
+
+    # rotation -> (expected size, TL, TR, BL, BR) of the exported image
+    cases = {
+        0: ((40, 20), RED, GREEN, BLUE, YELLOW),
+        90: ((20, 40), BLUE, RED, YELLOW, GREEN),
+        180: ((40, 20), YELLOW, BLUE, GREEN, RED),
+        270: ((20, 40), GREEN, YELLOW, RED, BLUE),
+    }
+    try:
+        for rot, (size, tl, tr, bl, br) in cases.items():
+            out = export_cropped_image(src_tmp, rotation=rot)
+            try:
+                with Image.open(out) as im:
+                    assert im.size == size, f"rot {rot}: expected {size}, got {im.size}"
+                    w, h = im.size
+                    assert im.getpixel((0, 0)) == tl, f"rot {rot}: TL {im.getpixel((0, 0))} != {tl}"
+                    assert im.getpixel((w - 1, 0)) == tr, f"rot {rot}: TR {im.getpixel((w - 1, 0))} != {tr}"
+                    assert im.getpixel((0, h - 1)) == bl, f"rot {rot}: BL {im.getpixel((0, h - 1))} != {bl}"
+                    assert im.getpixel((w - 1, h - 1)) == br, f"rot {rot}: BR {im.getpixel((w - 1, h - 1))} != {br}"
+            finally:
+                os.remove(out)
+            print(f"  [✓] rotation {rot}: size and corner colours passed")
+
+        # Crop is relative to the rotated image: rotate 90 cw (20x40), take the top half
+        out = export_cropped_image(src_tmp, 0.0, 0.0, 1.0, 0.5, rotation=90)
+        try:
+            with Image.open(out) as im:
+                assert im.size == (20, 20), f"Expected (20, 20), got {im.size}"
+                assert im.getpixel((0, 0)) == BLUE
+                assert im.getpixel((19, 0)) == RED
+                assert im.getpixel((0, 19)) == BLUE
+                assert im.getpixel((19, 19)) == RED
+        finally:
+            os.remove(out)
+        print("  [✓] crop applied after rotation passed")
+    finally:
+        if os.path.isfile(src_tmp):
+            os.remove(src_tmp)
+
 def test_sddm_theme_detection():
     print("[*] Testing get_active_sddm_theme() ...")
     theme = get_active_sddm_theme()
@@ -124,6 +178,7 @@ def test_sddm_theme_detection():
 def main():
     test_url_handling()
     test_export_cropped_image()
+    test_export_rotation()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 

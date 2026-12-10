@@ -60,9 +60,30 @@ def to_file_url(path):
     encoded_path = quote(local_path, safe="/:@&+$,~-_.!*'")
     return f"file://{encoded_path}"
 
-def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, output_path=None):
+ROTATE_TRANSPOSE = {
+    90: Image.Transpose.ROTATE_270 if HAS_PIL else None,   # clockwise 90
+    180: Image.Transpose.ROTATE_180 if HAS_PIL else None,
+    270: Image.Transpose.ROTATE_90 if HAS_PIL else None,   # clockwise 270 == anticlockwise 90
+}
+
+def normalize_rotation(rotation):
+    try:
+        return int(round(float(rotation))) % 360 // 90 * 90
+    except (TypeError, ValueError):
+        return 0
+
+def normalize_rotation_image(img, rotation):
+    """Returns `img` rotated clockwise by `rotation` degrees (multiple of 90)."""
+    rot = normalize_rotation(rotation)
+    if rot == 0:
+        return img
+    return img.transpose(ROTATE_TRANSPOSE[rot])
+
+def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, output_path=None, rotation=0):
     """
     Renders and exports the cropped viewport to a physical static image file.
+    The image is rotated clockwise by `rotation` degrees first; the normalized crop
+    is relative to the rotated image.
     Applies sRGB conversion if needed for color fidelity.
     """
     raw_path = from_file_url(image_path)
@@ -81,7 +102,8 @@ def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=
         os.chmod(output_path, 0o644)
         return output_path
 
-    with Image.open(source_to_open) as img:
+    with Image.open(source_to_open) as opened:
+        img = normalize_rotation_image(opened, rotation)
         orig_w, orig_h = img.size
 
         # Clamp normalized crop parameters
@@ -211,7 +233,7 @@ def apply_sddm_root(theme_name: str, temp_image_path: str):
     print(f"[✓] SDDM theme '{os.path.basename(theme_dir)}' updated with background '{dest_filename}'")
     sys.exit(0)
 
-def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0):
+def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
     img_url = to_file_url(image_path)
 
     js_script = f"""
@@ -225,6 +247,7 @@ def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h
         d.writeConfig("CropY", {crop_y});
         d.writeConfig("CropWidth", {crop_w});
         d.writeConfig("CropHeight", {crop_h});
+        d.writeConfig("Rotation", {normalize_rotation(rotation)});
     }}
     """
     try:
@@ -235,7 +258,7 @@ def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h
         print(f"[!] Error setting desktop wallpaper via DBus: {e}")
         return False
 
-def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0):
+def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
     img_url = to_file_url(image_path)
     try:
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", "org.kde.plasma.cropwallpaper"], check=True)
@@ -244,16 +267,17 @@ def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, cro
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropY", str(crop_y)], check=True)
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropWidth", str(crop_w)], check=True)
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropHeight", str(crop_h)], check=True)
+        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "Rotation", str(normalize_rotation(rotation))], check=True)
         print(f"[✓] Lockscreen wallpaper updated to: {img_url}")
         return True
     except Exception as e:
         print(f"[!] Error setting lockscreen wallpaper via kwriteconfig6: {e}")
         return False
 
-def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0):
+def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
     """Crops and exports the image, then prompts for root permissions via pkexec to update SDDM."""
     try:
-        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h)
+        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation)
     except Exception as e:
         print(f"[!] Error exporting cropped image for SDDM: {e}")
         return False
