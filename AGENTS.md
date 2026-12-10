@@ -13,7 +13,7 @@
 - `servicemenus/plasma_crop_wallpaper.desktop`: Dolphin context menu template (`@SET_WALLPAPER_BIN@` substituted on install).
 
 ## Rules
-- **Normalized Crop Geometry**: Crop coordinates (`CropX`, `CropY`, `CropWidth`, `CropHeight`) are always normalized floats in `[0.0, 1.0]` relative to natural image dimensions.
+- **Normalized Crop Geometry**: Crop coordinates (`CropX`, `CropY`, `CropWidth`, `CropHeight`) are always normalized floats in `[0.0, 1.0]` relative to the image as displayed after `Rotation` (clockwise 0/90/180/270), not the raw file; `contents/ui/rotation.js` `cropToRaw()` maps them back to raw-file space.
 - **No False Unsaved Changes on Init**: Opening `config.qml` with an existing configuration must never mutate `cfg_*` properties during initial load (`pendingNewImageFit` guards auto-fitting so it only triggers on user-selected new images).
 - **URL & Special Character Safety**: Image properties bound to QML `Image.source` or persisted to config must be percent-encoded `file://` URLs (`to_file_url()` in Python, `toEncodedFileUrl()` in QML) so `#`, `?`, `[`, `]`, and spaces do not truncate as URI fragments. Never double-encode URLs; `pathField` displays decoded paths via `formatDisplayPath()`.
 - **Dual-Layer Zero-Flicker Preview**: Keep `rawPreviewImage` (`visible: true`) beneath `srgbPreviewImage` (`visible: useSrgbFix && srgbImagePath.length > 0`). Bind geometry only to `rawPreviewImage.implicitWidth`/`implicitHeight` and never add opacity fade animations.

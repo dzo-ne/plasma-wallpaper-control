@@ -6,6 +6,7 @@
 import QtQuick
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
+import "rotation.js" as Rotation
 
 WallpaperItem {
     id: root
@@ -24,6 +25,8 @@ WallpaperItem {
             root.configuration.CropY = 0.0;
             root.configuration.CropWidth = 1.0;
             root.configuration.CropHeight = 1.0;
+            // A new image starts unrotated
+            root.configuration.Rotation = 0;
             root.configuration.writeConfig();
         }
     }
@@ -62,7 +65,17 @@ WallpaperItem {
     // High-performance Desktop Wallpaper Renderer
     Image {
         id: wallpaperImage
-        anchors.fill: parent
+
+        // Image rotation in degrees clockwise (0, 90, 180, 270)
+        readonly property int imageRotation: Rotation.normalizeRotation(root.configuration?.Rotation ?? 0)
+        readonly property bool quarterTurn: imageRotation === 90 || imageRotation === 270
+
+        // Centered and rotated around its center. At 90/270 degrees width and height are swapped
+        // so the rotated item still covers the whole screen.
+        anchors.centerIn: parent
+        width: quarterTurn ? parent.height : parent.width
+        height: quarterTurn ? parent.width : parent.height
+        rotation: imageRotation
         source: imageProbe.source
         asynchronous: true
         cache: true
@@ -83,17 +96,20 @@ WallpaperItem {
                 const rawCropW = (root.configuration?.CropWidth !== undefined) ? root.configuration.CropWidth : 1.0;
                 const rawCropH = (root.configuration?.CropHeight !== undefined) ? root.configuration.CropHeight : 1.0;
 
-                // Clamp normalized parameters to [0, 1]
+                // Clamp normalized parameters (relative to the rotated image) to [0, 1]
                 const u = Math.max(0.0, Math.min(1.0, rawCropX));
                 const v = Math.max(0.0, Math.min(1.0, rawCropY));
                 const wn = Math.max(0.001, Math.min(1.0 - u, rawCropW));
                 const hn = Math.max(0.001, Math.min(1.0 - v, rawCropH));
 
+                // Map the rotated-space crop back onto the raw (unrotated) source image
+                const raw = Rotation.cropToRaw({ x: u, y: v, width: wn, height: hn }, wallpaperImage.imageRotation);
+
                 // Scale normalized values to natural image pixel dimensions
-                const px = Math.round(u * origW);
-                const py = Math.round(v * origH);
-                const pw = Math.round(wn * origW);
-                const ph = Math.round(hn * origH);
+                const px = Math.round(raw.x * origW);
+                const py = Math.round(raw.y * origH);
+                const pw = Math.round(raw.width * origW);
+                const ph = Math.round(raw.height * origH);
 
                 return Qt.rect(px, py, pw, ph);
             }
