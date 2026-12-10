@@ -97,14 +97,19 @@ def test_rotation_logic(engine):
     def pix_aspect(c, iw, ih):
         return (c["width"] * iw) / (c["height"] * ih)
 
-    def pix_area(c, iw, ih):
-        return c["width"] * iw * c["height"] * ih
+    def fills(c):
+        # largest box that fits: spans the full width or the full height
+        return abs(c["width"] - 1.0) < 1e-9 or abs(c["height"] - 1.0) < 1e-9
+
+    def clamp_centre(p, half):
+        return max(half, min(1 - half, p))
 
     # 180 degrees is the exact projection in every mode
     for aspect in (0, 16 / 9):
         assert close(rotate(crop, 180, 4000, 2000, aspect), project(crop, 180))
 
-    # Quarter turns, free (aspect 0) and locked: centre projected, aspect and area kept when it fits
+    # Quarter turns, free (aspect 0) and locked: aspect kept, grown to the largest fit (full width
+    # here), placed around the projected centre and only shifted as far as needed
     iw0, ih0 = 4000, 3000
     wide = {"x": 0.3, "y": 0.35, "width": 0.4, "height": 0.4 * iw0 / ih0 * 9 / 16}  # 16:9 pixel box
     assert abs(pix_aspect(wide, iw0, ih0) - 16 / 9) < 1e-9
@@ -115,20 +120,23 @@ def test_rotation_logic(engine):
             assert abs(pix_aspect(res, ih0, iw0) - expected) < 1e-9, (aspect, delta, res)
             cx, cy = centre(res)
             pcx, pcy = centre(proj)
-            assert abs(cx - pcx) < 1e-9 and abs(cy - pcy) < 1e-9, (aspect, delta, res)
-            assert abs(pix_area(res, ih0, iw0) - pix_area(wide, iw0, ih0)) < 1e-6, (aspect, delta, res)
+            assert abs(res["width"] - 1.0) < 1e-9, (aspect, delta, res)  # fits to width
+            assert abs(cx - clamp_centre(pcx, res["width"] / 2)) < 1e-9, (aspect, delta, res)
+            assert abs(cy - clamp_centre(pcy, res["height"] / 2)) < 1e-9, (aspect, delta, res)
             assert in_bounds(res)
 
-    # Free mode: a small centred box that fits comes back unchanged after 4 quarter turns
+    # Free mode: a small wide box stays wide (not turned into a tall box), grows to the largest fit,
+    # and keeps its aspect through four quarter turns
     small = {"x": 0.4, "y": 0.4, "width": 0.2, "height": 0.1}
+    res = rotate(small, 90, 4000, 2000, 0)
+    assert abs(pix_aspect(res, 2000, 4000) - pix_aspect(small, 4000, 2000)) < 1e-9
+    assert fills(res), res
     cur, iw_, ih_ = small, 4000, 2000
     for _ in range(4):
         cur = rotate(cur, 90, iw_, ih_, 0)
         iw_, ih_ = ih_, iw_
-    assert close(cur, small), cur
-    # a wide box stays wide in free mode (not turned into a tall box)
-    res = rotate(small, 90, 4000, 2000, 0)
-    assert abs(pix_aspect(res, 2000, 4000) - pix_aspect(small, 4000, 2000)) < 1e-9
+        assert fills(cur) and in_bounds(cur), cur
+    assert abs(pix_aspect(cur, 4000, 2000) - pix_aspect(small, 4000, 2000)) < 1e-9, cur
 
     # Too large for the rotated image: shrinks keeping the aspect, shifted into bounds
     for aspect in (0, 16 / 9):
@@ -144,7 +152,8 @@ def test_rotation_logic(engine):
         assert in_bounds(res)
         want = 16 / 9 if aspect else pix_aspect(edge, 4000, 2000)
         assert abs(pix_aspect(res, 2000, 4000) - want) < 1e-9, (aspect, res)
-    print("[✓] rotateCrop: centre/aspect/area kept, bounds respected, 180 exact")
+        assert fills(res), res
+    print("[✓] rotateCrop: aspect kept, fits to width around the projected centre, in bounds, 180 exact")
 
     # cropToRaw must agree with the Python export mapping: exporting (rotate, then crop displayed
     # rect) must equal cropping the raw image at cropToRaw() and then rotating that region.
@@ -196,8 +205,8 @@ def test_dialog_rotation(engine):
     def close(a, b):
         return all(abs(x - y) < 1e-9 for x, y in zip(a, b))
 
-    # Locked 4:3 ratio, selection away from the centre: the box follows the image (centre projected,
-    # ratio and area kept) and nothing refits or recenters it afterwards
+    # Locked 4:3 ratio, selection away from the centre: the box keeps its ratio, fits to the rotated
+    # image's width, follows the projected centre vertically, and nothing changes it afterwards
     dlg.setProperty("cfg_AspectRatioMode", 5)
     x, y, w, h = 0.1, 0.2, 0.3, 0.3 * 3840 / 2160 * 3 / 4
     for k, v in zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), (x, y, w, h)):
@@ -212,8 +221,8 @@ def test_dialog_rotation(engine):
     assert (size90["width"], size90["height"]) == (2160, 3840), size90
     after = crop()
     assert abs(after[2] * 2160 / (after[3] * 3840) - 4 / 3) < 1e-9, after
-    assert abs((after[0] + after[2] / 2) - (1 - y - h / 2)) < 1e-9 and abs((after[1] + after[3] / 2) - (x + w / 2)) < 1e-9, after
-    assert abs(after[2] * 2160 * after[3] * 3840 - w * 3840 * h * 2160) < 1e-3
+    assert abs(after[2] - 1.0) < 1e-9 and abs(after[0]) < 1e-9, after  # full width
+    assert abs((after[1] + after[3] / 2) - (x + w / 2)) < 1e-9, after  # projected centre (vertical)
     assert dlg.property("cfg_AspectRatioMode") == 5
     QTimer.singleShot(200, loop.quit)
     loop.exec()
@@ -230,7 +239,7 @@ def test_dialog_rotation(engine):
     for _ in range(3):
         dlg.rotateImage(90)
     assert dlg.property("cfg_Rotation") == 0
-    print("[✓] Dialog rotateImage keeps the box centre/aspect/area and never refits it")
+    print("[✓] Dialog rotateImage keeps the ratio, fits to width around the projected centre, and nothing changes it afterwards")
 
 def test_config_logic():
     app = QApplication(sys.argv)
@@ -311,8 +320,8 @@ def test_config_logic():
     os.remove(test_img_path)
     print("[✓] Initial config load preserves all cfg_* properties without false unsaved changes")
 
-    # Rotate buttons: the selection lands exactly on the projection, in a locked-ratio mode too,
-    # and nothing refits/recenters it afterwards
+    # Rotate buttons: in a locked-ratio mode the selection keeps its ratio, fits to the rotated
+    # image's width around the projected centre, and nothing changes it afterwards
     rot_obj = component.createWithInitialProperties({"cfg_Image": "file:///tmp/wallpaper_sample_16_9.png"})
     assert rot_obj is not None
     loop = QEventLoop()
@@ -328,7 +337,8 @@ def test_config_logic():
     assert rot_obj.property("cfg_Rotation") == 90
     after = rcrop()
     assert abs(after[2] * 2160 / (after[3] * 3840) - 4 / 3) < 1e-9, after
-    assert abs((after[0] + after[2] / 2) - (1 - ry - rh / 2)) < 1e-9 and abs((after[1] + after[3] / 2) - (rx + rw / 2)) < 1e-9, after
+    assert abs(after[2] - 1.0) < 1e-9 and abs(after[0]) < 1e-9, after  # full width
+    assert abs((after[1] + after[3] / 2) - (rx + rw / 2)) < 1e-9, after  # projected centre (vertical)
     QTimer.singleShot(200, loop.quit)
     loop.exec()
     assert all(abs(p - q) < 1e-9 for p, q in zip(rcrop(), after)), f"selection changed after rotating: {rcrop()}"
@@ -340,7 +350,7 @@ def test_config_logic():
     for _ in range(4):
         rot_obj.rotateImage(-90)
     assert rot_obj.property("cfg_Rotation") == 0
-    print("[✓] Settings rotateImage keeps the box centre/aspect/area and never refits it")
+    print("[✓] Settings rotateImage keeps the ratio, fits to width around the projected centre, and nothing changes it afterwards")
 
     # Test window-proportional canvasHeight scaling
     from PyQt6.QtQuick import QQuickWindow, QQuickItem

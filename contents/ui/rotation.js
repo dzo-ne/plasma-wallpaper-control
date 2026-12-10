@@ -48,12 +48,11 @@ function cropToRaw(crop, rot) {
 
 // Rotates the crop box by deltaDegrees together with the image, as the rotate buttons do.
 // imgW/imgH is the pixel size of the image as displayed BEFORE this rotation.
-// 180 degrees is the exact projection (see projectCrop). On a quarter turn the box's centre is
-// projected, then the box is rebuilt around it with roughly the same pixel area and the same
-// aspect as before: targetAspect (width / height in pixels) when a ratio is locked, otherwise
-// (targetAspect = 0, free mode) the box's own pixel aspect before the rotation. If it does not
-// fit it shrinks (keeping the aspect) and is shifted minimally to stay inside the image.
-// It is never moved to the image centre or refitted to the maximum size.
+// 180 degrees is the exact projection (see projectCrop). On a quarter turn the box keeps its aspect
+// (targetAspect, width / height in pixels, when a ratio is locked; otherwise, targetAspect = 0 for
+// free mode, the box's own pixel aspect before the rotation) and grows to the largest size that fits
+// the rotated image, which is usually the full width. It is placed around the projected centre and
+// shifted minimally to stay inside the image.
 function rotateCrop(crop, deltaDegrees, imgW, imgH, targetAspect) {
     const delta = normalizeRotation(deltaDegrees);
     const projected = projectCrop(crop, delta);
@@ -64,17 +63,18 @@ function rotateCrop(crop, deltaDegrees, imgW, imgH, targetAspect) {
     const size = rotatedSize(imgW, imgH, delta);
     const cx = (projected.x + projected.width / 2) * size.width;
     const cy = (projected.y + projected.height / 2) * size.height;
-    const area = projected.width * size.width * projected.height * size.height;
     const aspect = targetAspect > 0 ? targetAspect : (crop.width * imgW) / (crop.height * imgH);
-    if (!(aspect > 0) || !(area > 0)) {
+    if (!(aspect > 0)) {
         return projected;
     }
 
-    let newW = Math.sqrt(area * aspect);
+    // Largest box with this aspect that fits the rotated image (full width unless that is too tall)
+    let newW = size.width;
     let newH = newW / aspect;
-    const shrink = Math.min(1, size.width / newW, size.height / newH);
-    newW *= shrink;
-    newH *= shrink;
+    if (newH > size.height) {
+        newH = size.height;
+        newW = newH * aspect;
+    }
 
     const left = Math.max(0, Math.min(size.width - newW, cx - newW / 2));
     const top = Math.max(0, Math.min(size.height - newH, cy - newH / 2));
