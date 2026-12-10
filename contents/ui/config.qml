@@ -397,9 +397,13 @@ ColumnLayout {
         Item {
             id: previewRotator
             readonly property bool quarterTurn: root.cfg_Rotation === 90 || root.cfg_Rotation === 270
-            anchors.centerIn: parent
-            width: quarterTurn ? canvasFrame.height : canvasFrame.width
-            height: quarterTurn ? canvasFrame.width : canvasFrame.height
+            // Sized and placed so that, once rotated, it covers exactly the displayed image rect
+            // (viewport.dispX/Y/W/H) that the dark masks and crop box use. Explicit x/y instead of
+            // anchors.centerIn avoids whole-pixel snapping, which left a 1px strip outside the masks.
+            width: quarterTurn ? viewport.dispH : viewport.dispW
+            height: quarterTurn ? viewport.dispW : viewport.dispH
+            x: viewport.dispX + (viewport.dispW - width) / 2.0
+            y: viewport.dispY + (viewport.dispH - height) / 2.0
             rotation: root.cfg_Rotation
 
             // Base Raw Image Layer (Always loaded at bottom, never flickers or drops)
@@ -407,7 +411,7 @@ ColumnLayout {
                 id: rawPreviewImage
                 source: (rawImagePath.length > 0) ? rawImagePath : cfg_Image
                 anchors.fill: parent
-                fillMode: Image.PreserveAspectFit
+                fillMode: Image.Stretch // rotator already has the image's aspect
                 asynchronous: true
                 cache: true
                 visible: true
@@ -429,7 +433,7 @@ ColumnLayout {
                 id: srgbPreviewImage
                 source: srgbImagePath
                 anchors.fill: parent
-                fillMode: Image.PreserveAspectFit
+                fillMode: Image.Stretch // rotator already has the image's aspect
                 asynchronous: true
                 cache: true
                 visible: root.useSrgbFix && (srgbImagePath.length > 0) && (status === Image.Ready)
