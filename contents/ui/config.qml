@@ -11,6 +11,7 @@ import QtQuick.Dialogs as QtDialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kquickcontrols as KQuickControls
 import org.kde.plasma.plasma5support as Plasma5Support
+import "rotation.js" as Rotation
 
 ColumnLayout {
     id: root
@@ -127,6 +128,11 @@ ColumnLayout {
     property double cfg_CropHeight: 1.0
     property bool cfg_LockScreenAspect: true
     property int cfg_AspectRatioMode: 0
+    // Image rotation in degrees clockwise (0, 90, 180, 270). Crop values are relative to the rotated image.
+    property int cfg_Rotation: 0
+
+    // Size of the image as displayed after rotation (all crop math uses this, not the raw size)
+    readonly property var rotatedImageSize: Rotation.rotatedSize(rawPreviewImage.implicitWidth, rawPreviewImage.implicitHeight, cfg_Rotation)
     property alias cfg_Color: colorButton.color
     property int cfg_FillMode: 1
     property bool cfg_ShowContextMenu: true
@@ -146,9 +152,11 @@ ColumnLayout {
     readonly property real windowHeight: (Window.window && Window.window.height > 0) ? Window.window.height : 0
 
     readonly property real canvasHeight: {
-        const aspect = (rawPreviewImage.status === Image.Ready && rawPreviewImage.implicitWidth > 0 && rawPreviewImage.implicitHeight > 0)
+        const rawAspect = (rawPreviewImage.status === Image.Ready && rawPreviewImage.implicitWidth > 0 && rawPreviewImage.implicitHeight > 0)
             ? (rawPreviewImage.implicitWidth / rawPreviewImage.implicitHeight)
             : root.lastImageAspect;
+        // Aspect of the image as displayed (quarter turns swap width and height)
+        const aspect = (root.cfg_Rotation === 90 || root.cfg_Rotation === 270) ? (1.0 / rawAspect) : rawAspect;
 
         const minHeight = Math.round(Kirigami.Units.gridUnit * 26);
         if (root.windowHeight > 0) {
@@ -206,6 +214,7 @@ ColumnLayout {
             if (fileDialog.selectedFile) {
                 const pathStr = fileDialog.selectedFile.toString();
                 pendingNewImageFit = true;
+                cfg_Rotation = 0; // a newly chosen image starts unrotated
                 rawImagePath = pathStr;
                 srgbImagePath = "";
                 useSrgbFix = false;
@@ -271,6 +280,7 @@ ColumnLayout {
                     if (text.trim() !== currentDisplay && text !== rawImagePath && text !== cfg_Image) {
                         const formatted = toEncodedFileUrl(text);
                         pendingNewImageFit = true;
+                        cfg_Rotation = 0; // a newly chosen image starts unrotated
                         rawImagePath = formatted;
                         srgbImagePath = "";
                         useSrgbFix = false;
@@ -329,6 +339,24 @@ ColumnLayout {
             }
 
             QQC2.Button {
+                icon.name: "object-rotate-left"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: root.rotateImage(-90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate anticlockwise")
+            }
+
+            QQC2.Button {
+                icon.name: "object-rotate-right"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: root.rotateImage(90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Rotate clockwise")
+            }
+
+            QQC2.Button {
                 text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Fit Screen")
                 icon.name: "zoom-fit-best"
                 onClicked: fitToScreenCrop(false)
@@ -364,38 +392,49 @@ ColumnLayout {
         border.width: 1
         clip: true
 
-        // Base Raw Image Layer (Always loaded at bottom, never flickers or drops)
-        Image {
-            id: rawPreviewImage
-            source: (rawImagePath.length > 0) ? rawImagePath : cfg_Image
-            anchors.fill: parent
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            cache: true
-            visible: true
-            smooth: true
+        // Rotating container: both preview layers rotate together around the canvas center.
+        // At 90/270 degrees width and height are swapped so the rotated layers still fit the canvas.
+        Item {
+            id: previewRotator
+            readonly property bool quarterTurn: root.cfg_Rotation === 90 || root.cfg_Rotation === 270
+            anchors.centerIn: parent
+            width: quarterTurn ? canvasFrame.height : canvasFrame.width
+            height: quarterTurn ? canvasFrame.width : canvasFrame.height
+            rotation: root.cfg_Rotation
 
-            onStatusChanged: {
-                if (status === Image.Ready && implicitWidth > 0 && implicitHeight > 0) {
-                    root.lastImageAspect = implicitWidth / implicitHeight;
-                    if (root.pendingNewImageFit || cfg_CropWidth <= 0.0 || cfg_CropHeight <= 0.0) {
-                        root.pendingNewImageFit = false;
-                        fitToScreenCrop(true);
+            // Base Raw Image Layer (Always loaded at bottom, never flickers or drops)
+            Image {
+                id: rawPreviewImage
+                source: (rawImagePath.length > 0) ? rawImagePath : cfg_Image
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: true
+                visible: true
+                smooth: true
+
+                onStatusChanged: {
+                    if (status === Image.Ready && implicitWidth > 0 && implicitHeight > 0) {
+                        root.lastImageAspect = implicitWidth / implicitHeight;
+                        if (root.pendingNewImageFit || cfg_CropWidth <= 0.0 || cfg_CropHeight <= 0.0) {
+                            root.pendingNewImageFit = false;
+                            fitToScreenCrop(true);
+                        }
                     }
                 }
             }
-        }
 
-        // Converted sRGB Image Layer (Instant atop raw image without transition or unload)
-        Image {
-            id: srgbPreviewImage
-            source: srgbImagePath
-            anchors.fill: parent
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            cache: true
-            visible: root.useSrgbFix && (srgbImagePath.length > 0) && (status === Image.Ready)
-            smooth: true
+            // Converted sRGB Image Layer (Instant atop raw image without transition or unload)
+            Image {
+                id: srgbPreviewImage
+                source: srgbImagePath
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: true
+                visible: root.useSrgbFix && (srgbImagePath.length > 0) && (status === Image.Ready)
+                smooth: true
+            }
         }
 
         // Empty state placeholder (when no image chosen)
@@ -460,8 +499,8 @@ ColumnLayout {
             // Canvas & Natural Image Dimensions
             readonly property real cw: canvasFrame.width
             readonly property real ch: canvasFrame.height
-            readonly property real iw: rawPreviewImage.implicitWidth > 0 ? rawPreviewImage.implicitWidth : 1
-            readonly property real ih: rawPreviewImage.implicitHeight > 0 ? rawPreviewImage.implicitHeight : 1
+            readonly property real iw: root.rotatedImageSize.width > 0 ? root.rotatedImageSize.width : 1
+            readonly property real ih: root.rotatedImageSize.height > 0 ? root.rotatedImageSize.height : 1
 
                 // PreserveAspectFit scale factor
                 readonly property real scaleFactor: Math.min(cw / iw, ch / ih)
@@ -778,8 +817,8 @@ ColumnLayout {
                 if (rawPreviewImage.status !== Image.Ready || rawPreviewImage.implicitWidth <= 0) {
                     return "";
                 }
-                const origW = rawPreviewImage.implicitWidth;
-                const origH = rawPreviewImage.implicitHeight;
+                const origW = root.rotatedImageSize.width;
+                const origH = root.rotatedImageSize.height;
                 const cropPixW = Math.round(cfg_CropWidth * origW);
                 const cropPixH = Math.round(cfg_CropHeight * origH);
                 const aspectStr = (cropPixW / Math.max(1, cropPixH)).toFixed(2);
@@ -934,8 +973,8 @@ ColumnLayout {
     function fitToScreenCrop(centerToImage) {
         centerToImage = !!centerToImage;
         if (rawPreviewImage.implicitWidth <= 0 || rawPreviewImage.implicitHeight <= 0) return;
-        const iw = rawPreviewImage.implicitWidth;
-        const ih = rawPreviewImage.implicitHeight;
+        const iw = rotatedImageSize.width;
+        const ih = rotatedImageSize.height;
         const ratio = targetAspect > 0.0 ? targetAspect : (iw / ih);
 
         const imgRatio = iw / ih;
@@ -973,6 +1012,21 @@ ColumnLayout {
         cfg_CropY = newV;
     }
 
+    // Rotates the image by deltaDegrees (+90 clockwise, -90 anticlockwise). The crop box follows the
+    // image: its centre is projected onto the rotated image and it keeps roughly its pixel area and aspect
+    // (the locked ratio, or its own aspect in Free mode), shrinking/shifting only as needed to stay inside.
+    // Deliberately does not refit to the maximum size or recenter to the image.
+    function rotateImage(deltaDegrees) {
+        const size = rotatedImageSize;
+        const c = Rotation.rotateCrop({ x: cfg_CropX, y: cfg_CropY, width: cfg_CropWidth, height: cfg_CropHeight },
+                                      deltaDegrees, size.width, size.height, targetAspect);
+        cfg_CropX = c.x;
+        cfg_CropY = c.y;
+        cfg_CropWidth = c.width;
+        cfg_CropHeight = c.height;
+        cfg_Rotation = Rotation.normalizeRotation(cfg_Rotation + deltaDegrees);
+    }
+
     // Centers the current crop rectangle without altering dimensions
     function centerCurrentCrop() {
         cfg_CropX = Math.max(0.0, Math.min(1.0 - cfg_CropWidth, (1.0 - cfg_CropWidth) / 2.0));
@@ -989,8 +1043,8 @@ ColumnLayout {
     function enforceCurrentAspectRatio() {
         if (targetAspect <= 0.0 || rawPreviewImage.implicitWidth <= 0 || rawPreviewImage.implicitHeight <= 0) return;
 
-        const iw = rawPreviewImage.implicitWidth;
-        const ih = rawPreviewImage.implicitHeight;
+        const iw = rotatedImageSize.width;
+        const ih = rotatedImageSize.height;
         const ratio = targetAspect; // target pixel aspect ratio (w/h)
 
         // Desired normalized relation: (wn * iw) / (hn * ih) = ratio => wn = hn * ratio * (ih / iw)

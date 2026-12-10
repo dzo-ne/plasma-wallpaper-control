@@ -294,6 +294,7 @@ def test_config_logic():
         "cfg_CropWidth": 0.8,
         "cfg_CropHeight": 0.6,
         "cfg_AspectRatioMode": 0,
+        "cfg_Rotation": 90,
         "cfg_ShowContextMenu": True,
     }
     loaded_obj = component.createWithInitialProperties(initial_props)
@@ -309,6 +310,37 @@ def test_config_logic():
             assert actual == expected, f"{k} mutated on load: {expected} -> {actual}"
     os.remove(test_img_path)
     print("[✓] Initial config load preserves all cfg_* properties without false unsaved changes")
+
+    # Rotate buttons: the selection lands exactly on the projection, in a locked-ratio mode too,
+    # and nothing refits/recenters it afterwards
+    rot_obj = component.createWithInitialProperties({"cfg_Image": "file:///tmp/wallpaper_sample_16_9.png"})
+    assert rot_obj is not None
+    loop = QEventLoop()
+    QTimer.singleShot(400, loop.quit)
+    loop.exec()
+    rot_obj.setProperty("cfg_AspectRatioMode", 5)
+    rx, ry, rw, rh = 0.1, 0.2, 0.3, 0.3 * 3840 / 2160 * 3 / 4  # 4:3 box in image pixels
+    for k, v in zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), (rx, ry, rw, rh)):
+        rot_obj.setProperty(k, v)
+    def rcrop():
+        return [rot_obj.property(k) for k in ("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight")]
+    rot_obj.rotateImage(90)
+    assert rot_obj.property("cfg_Rotation") == 90
+    after = rcrop()
+    assert abs(after[2] * 2160 / (after[3] * 3840) - 4 / 3) < 1e-9, after
+    assert abs((after[0] + after[2] / 2) - (1 - ry - rh / 2)) < 1e-9 and abs((after[1] + after[3] / 2) - (rx + rw / 2)) < 1e-9, after
+    QTimer.singleShot(200, loop.quit)
+    loop.exec()
+    assert all(abs(p - q) < 1e-9 for p, q in zip(rcrop(), after)), f"selection changed after rotating: {rcrop()}"
+    assert rot_obj.property("cfg_AspectRatioMode") == 5
+    # Free mode keeps the box's own aspect; four quarter turns return to rotation 0
+    rot_obj.setProperty("cfg_AspectRatioMode", 1)
+    rot_obj.rotateImage(-90)
+    assert rot_obj.property("cfg_Rotation") == 0
+    for _ in range(4):
+        rot_obj.rotateImage(-90)
+    assert rot_obj.property("cfg_Rotation") == 0
+    print("[✓] Settings rotateImage keeps the box centre/aspect/area and never refits it")
 
     # Test window-proportional canvasHeight scaling
     from PyQt6.QtQuick import QQuickWindow, QQuickItem
