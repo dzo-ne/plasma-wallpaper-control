@@ -7,11 +7,11 @@ A standalone wallpaper plugin and management utility for KDE Plasma 6 that provi
 ## Features
 
 - **Interactive Cropping and Panning**: Crop box with corner handles, rule-of-thirds grid, drag-to-pan, and `Ctrl + Wheel` zoom.
-- **Rotation**: Rotate the image in 90° steps; the rotation applies to the desktop, lockscreen, and SDDM.
+- **Rotation**: Rotate the image in 90° steps; the rotation applies to the desktop, lockscreen, and login screen.
 - **Screen & Custom Aspect Ratios**: Constrain crops to active display screen proportions (e.g. 16:9, 16:10, 21:9, 4:3, 1:1, 9:16) or freeform dimensions.
 - **Seamless Dolphin Integration**: Integrates directly into Dolphin with a top-level "Set as Wallpaper…" context menu action to open the interactive crop & pan selector.
-- **Desktop, Lockscreen & SDDM Support**: Apply cropped wallpapers directly to the active desktop, lockscreen, SDDM login screen, or all three simultaneously.
-- **Privilege-Aware Elevation**: Uses PolicyKit (`pkexec`) to securely export and configure SDDM login screen wallpapers without running the whole app as root.
+- **Desktop, Lockscreen & Login Screen Support**: Apply cropped wallpapers directly to the active desktop, lockscreen, login screen (SDDM or Plasma Login Manager), or all three simultaneously.
+- **Privilege-Aware Elevation**: Uses PolicyKit (`pkexec`) to securely export and configure login screen wallpapers without running the whole app as root.
 - **Color Profile Awareness**: Automatic detection and on-demand sRGB conversion for wide-gamut images (Display P3, Adobe RGB, Rec. 2020) to prevent desaturated rendering.
 - **High-DPI & Multi-Monitor Support**: Resolution-independent normalized coordinate model ensures consistent wallpaper scaling across different display setups and rotations.
 
@@ -19,7 +19,7 @@ A standalone wallpaper plugin and management utility for KDE Plasma 6 that provi
 
 - **Desktop Environment**: KDE Plasma 6.0 or newer
 - **Frameworks**: Qt 6, KDE Frameworks 6 (KF6)
-- **Dependencies**: Python 3, PyQt6, Pillow (`python3-pillow` / `python-pillow`), Polkit (`pkexec` for SDDM support)
+- **Dependencies**: Python 3, PyQt6, Pillow (`python3-pillow` / `python-pillow`), Polkit (`pkexec` for login screen support)
 - **Fedora**: install the full `python3-pyqt6` (not only `python3-pyqt6-base`) and `qt6-qttools` (provides `qdbus-qt6`).
 
 ## Installation
@@ -59,8 +59,8 @@ kpackagetool6 --type Plasma/Wallpaper --upgrade .
 ### 2. From Dolphin File Manager
 1. Right-click any image file in Dolphin.
 2. Select **Set as Wallpaper…**
-3. Optionally rotate the image with the **Rotation** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen (SDDM)**), and click **Apply**.
-4. If SDDM is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login manager.
+3. Optionally rotate the image with the **Rotation** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen**), and click **Apply**.
+4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login manager (SDDM or Plasma Login Manager).
 
 ## Uninstallation
 

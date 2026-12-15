@@ -101,7 +101,7 @@ To prevent horizontal clipping and ensure all action controls remain accessible 
    - Placed in its own dedicated row to prevent displacing canvas elements or action controls.
 3. **Unified Destination Action Row:**
    - Crop resolution badge and inline error reporting are aligned on the left.
-   - Destination targets (`[ ] Desktop`, `[ ] Lockscreen`, `[ ] Login Screen (SDDM)`) are rendered as checkboxes (untoggled by default to prevent accidental overwrites).
+   - Destination targets (`[ ] Desktop`, `[ ] Lockscreen`, `[ ] Login Screen (<backend>)`, e.g. SDDM or Plasma Login) are rendered as checkboxes (untoggled by default to prevent accidental overwrites). The login checkbox label follows `wallpaperBridge.loginBackendLabel` and is disabled with a tooltip naming `loginManagerName` when the login manager is unsupported.
    - An inline `QQC2.BusyIndicator` provides visual feedback during PolicyKit authentication and file generation.
    - Action buttons (`Cancel` and `Apply`) are grouped on the far right. The `Apply` button dynamically enables only when at least one destination checkbox is selected.
    - The layout comfortably fits within the minimum 850px window constraint.

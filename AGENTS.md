@@ -19,7 +19,7 @@
 - **Dual-Layer Zero-Flicker Preview**: Keep `rawPreviewImage` (`visible: true`) beneath `srgbPreviewImage` (`visible: useSrgbFix && srgbImagePath.length > 0`). Bind geometry only to `rawPreviewImage.implicitWidth`/`implicitHeight` and never add opacity fade animations.
 - **QQC2 Two-Way Bindings**: Never attach `Binding on checked` to `QQC2.Switch` or `QQC2.CheckBox`; bind `checked: ...` directly and mutate state inside `onClicked`.
 - **Component Scoping & Scroll Passthrough**: Keep the Dolphin context menu toggle exclusively in `config.qml` (never in `CropDialogWindow.qml`). In `config.qml`, plain mouse wheel over the canvas must pass through (`wheel.accepted = false`) for page scrolling; only `Ctrl + Wheel` zooms the crop box.
-- **Privilege & Cache Boundaries**: Never run the GUI as root; SDDM updates must rasterize a static crop first (`export_cropped_image`) and invoke `pkexec python3 bin/set_wallpaper.py --internal-sddm-apply <THEME> <TEMP_IMAGE>`. Keep `heal_legacy_context_menu()` scoped to `--enable-context-menu` and `--heal` only.
+- **Privilege & Cache Boundaries**: Never run the GUI as root; Login screen updates must rasterize a static crop first (`export_cropped_image`) and invoke `pkexec python3 bin/set_wallpaper.py --internal-sddm-apply <THEME> <TEMP_IMAGE>` (SDDM) or `--internal-plasmalogin-apply <TEMP_IMAGE>` (Plasma Login, which writes `<plasmalogin home>/plasma-crop-wallpaper/` and the `[Greeter]` keys in `/etc/plasmalogin.conf`, never its own `wallpapers/` dir because the System Settings module wipes it). Keep `heal_legacy_context_menu()` scoped to `--enable-context-menu` and `--heal` only.
 
 ## Commands
 ```bash

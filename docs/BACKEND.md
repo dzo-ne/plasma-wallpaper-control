@@ -136,6 +136,14 @@ The privileged helper routine:
 - Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=plasma_crop_wallpaper.<ext>` and `type=image`.
 - Safely cleans up temporary files upon completion.
 
+### 5. Login Backends (`detect_login_backend`)
+`detect_login_backend()` returns `(backend_id, dm_name)` with `backend_id` of `sddm`, `plasmalogin` or `""` (unsupported).
+- **Detection order**: the `/etc/systemd/system/display-manager.service` link names the active display manager; if there is no link, installed files decide (SDDM themes first, then Plasma Login markers). SDDM without installed themes is unsupported.
+- **Once per launch**: the crop window and each CLI run detect once and pass the result (`backend=`) to `set_login_wallpaper()`, so the checkbox label and the apply can never disagree. Nothing is persisted, since the display manager can change after install.
+- **SDDM**: the flow described above.
+- **Plasma Login**: after the same rasterization, `pkexec ... --internal-plasmalogin-apply <TEMP_IMAGE>` accepts only a regular file (never a link), *copies* it (a moved `/tmp` file keeps its tmp SELinux label) to `<plasmalogin home>/plasma-crop-wallpaper/login.<ext>` (greeter-owned, `0o644`), runs `restorecon`, then uses `kwriteconfig6` to set `[Greeter] WallpaperPluginId=org.kde.image` and `Image` under `[Greeter][Wallpaper][org.kde.image][General]` in `/etc/plasmalogin.conf`. The module's own `wallpapers/` folder is avoided because System Settings wipes it on save. `kwriteconfig6` rewrites `/etc/plasmalogin.conf` without its comments, as the System Settings module does.
+- **Unsupported** (e.g. GDM, LightDM): the checkbox is disabled with a tooltip naming the manager, and the CLI prints a "not supported" message instead of attempting an update.
+
 ---
 
 ## 7. Dolphin Service Menu Lifecycle, Uninstallation Safety & Self-Healing
@@ -165,15 +173,15 @@ Earlier versions (v1.1.0) disabled KDE's built-in `wallpaperfileitemaction` in `
 | :--- | :--- |
 | `[image_path]` | Path or URL to target image file. |
 | `--crop` | Launches the interactive standalone crop dialog (`CropDialogWindow.qml`). |
-| `--target [desktop\|lockscreen\|sddm\|both\|all]` | Target surface(s) to apply wallpaper to (default: `desktop`). |
-| `--targets [TARGET ...]` | Space-separated list of multiple destinations (e.g. `--targets desktop sddm`). |
+| `--target [desktop\|lockscreen\|login\|sddm\|both\|all]` | Target surface(s) to apply wallpaper to (default: `desktop`). `login` is the login screen of whichever backend is detected; `sddm` is an alias. |
+| `--targets [TARGET ...]` | Space-separated list of multiple destinations (e.g. `--targets desktop login`). |
 | `--get-info` | Returns JSON metadata with detected dimensions, color profile name, and wide-gamut status. |
 | `--convert-image` | Converts wide-gamut image to cached sRGB PNG and prints cached URL. |
 | `--enable-context-menu` | Installs the Dolphin service menu and performs legacy self-healing. |
 | `--disable-context-menu` | Removes the Dolphin service menu and ensures default action is enabled. |
 | `--status-context-menu` | Outputs whether the service menu file currently exists. |
 | `--heal` | Performs one-time self-healing of legacy `kservicemenurc` configuration. |
-| `--internal-sddm-apply` | Internal privileged root helper invoked via `pkexec`. |
+| `--internal-sddm-apply` / `--internal-plasmalogin-apply` | Internal privileged root helpers invoked via `pkexec`. |
 
 ---
 
