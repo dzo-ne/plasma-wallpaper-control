@@ -138,6 +138,13 @@ def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=
         os.chmod(output_path, 0o644)
         return output_path
 
+def is_sddm_available(themes_dir="/usr/share/sddm/themes"):
+    """True if SDDM themes are installed (false e.g. on Plasma Login Manager systems)."""
+    try:
+        return any(os.path.isdir(os.path.join(themes_dir, d)) for d in os.listdir(themes_dir))
+    except OSError:
+        return False
+
 def get_active_sddm_theme():
     """Detects active SDDM theme name from system config files or defaults to 'breeze'."""
     candidate_configs = [
@@ -484,6 +491,10 @@ def launch_crop_dialog(image_path):
             else:
                 disable_context_menu()
             self.contextMenuChanged.emit()
+
+        @pyqtProperty(bool, constant=True)
+        def isSddmAvailable(self):
+            return is_sddm_available()
 
         @pyqtProperty(bool, notify=contextMenuChanged)
         def isContextMenuEnabled(self):

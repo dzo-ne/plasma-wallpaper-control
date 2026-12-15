@@ -188,6 +188,17 @@ def test_find_qdbus():
         set_wallpaper.shutil.which = original_which
     print("  [✓] qdbus6 preferred, qdbus-qt6 fallback, no unversioned qdbus, clean failure when missing")
 
+def test_is_sddm_available():
+    print("[*] Testing is_sddm_available() ...")
+    with tempfile.TemporaryDirectory() as d:
+        assert set_wallpaper.is_sddm_available(os.path.join(d, "missing")) is False
+        assert set_wallpaper.is_sddm_available(d) is False  # exists but has no theme
+        open(os.path.join(d, "stray-file"), "w").close()
+        assert set_wallpaper.is_sddm_available(d) is False  # files are not themes
+        os.mkdir(os.path.join(d, "breeze"))
+        assert set_wallpaper.is_sddm_available(d) is True
+    print("  [✓] false without a themes dir or theme, true with one")
+
 def test_missing_dependency_report():
     print("[*] Testing report_missing_dependency() shows a visible error ...")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -218,6 +229,7 @@ def main():
     test_export_rotation()
     test_find_qdbus()
     test_missing_dependency_report()
+    test_is_sddm_available()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 

@@ -669,7 +669,12 @@ Rectangle {
                 id: sddmCheckbox
                 text: "Login Screen (SDDM)"
                 checked: false
-                enabled: !isApplying
+                // Greyed out when SDDM themes aren't installed (e.g. Plasma Login Manager systems)
+                readonly property bool sddmAvailable: typeof wallpaperBridge === "undefined" || wallpaperBridge.isSddmAvailable
+                enabled: sddmAvailable && !isApplying
+                QQC2.ToolTip.visible: !sddmAvailable && hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: "SDDM is not installed on this system"
             }
 
             QQC2.BusyIndicator {
