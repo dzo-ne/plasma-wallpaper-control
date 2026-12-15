@@ -145,6 +145,39 @@ def is_sddm_available(themes_dir="/usr/share/sddm/themes"):
     except OSError:
         return False
 
+# Login screen (display manager) backends. Detection is cheap, so it runs once per launch instead of
+# being stored: the display manager can change after install (Fedora KDE moved from SDDM to the
+# Plasma Login Manager).
+LOGIN_BACKEND_LABELS = {"sddm": "SDDM", "plasmalogin": "Plasma Login"}
+
+def detect_login_backend(dm_unit_path="/etc/systemd/system/display-manager.service",
+                         sddm_themes_dir="/usr/share/sddm/themes",
+                         plasmalogin_markers=("/usr/bin/plasmalogin", "/etc/plasmalogin.conf")):
+    """Detects the active login screen backend.
+
+    Returns (backend_id, display_manager_name). backend_id is "sddm", "plasmalogin", or "" when the
+    active display manager is not supported; display_manager_name names it for messages (may be "").
+    """
+    dm_name = ""
+    if os.path.islink(dm_unit_path):
+        dm_name = os.path.basename(os.path.realpath(dm_unit_path))
+        if dm_name.endswith(".service"):
+            dm_name = dm_name[:-len(".service")]
+
+    if dm_name == "sddm":
+        return ("sddm" if is_sddm_available(sddm_themes_dir) else ""), dm_name
+    if dm_name == "plasmalogin":
+        return "plasmalogin", dm_name
+    if dm_name:
+        return "", dm_name  # gdm, lightdm, greetd, ...: not supported
+
+    # No systemd display-manager link: fall back to what is installed
+    if is_sddm_available(sddm_themes_dir):
+        return "sddm", "sddm"
+    if any(os.path.exists(m) for m in plasmalogin_markers):
+        return "plasmalogin", "plasmalogin"
+    return "", ""
+
 def get_active_sddm_theme():
     """Detects active SDDM theme name from system config files or defaults to 'breeze'."""
     candidate_configs = [
@@ -328,6 +361,18 @@ def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.
             except OSError:
                 pass
 
+def set_login_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, backend=None):
+    """Applies the cropped image to the login screen of the detected (or given) backend."""
+    if backend is None:
+        backend, dm_name = detect_login_backend()
+    else:
+        dm_name = backend
+    if backend == "sddm":
+        return set_sddm_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation)
+    name = dm_name or "unknown"
+    print(f"[!] Login screen wallpaper is not supported for display manager '{name}'.")
+    return False
+
 def is_context_menu_enabled():
     return os.path.exists(SERVICEMENU_FILE)
 
@@ -441,7 +486,7 @@ def launch_crop_dialog(image_path):
                 if not set_lockscreen_wallpaper(target, x, y, w, h, rotation):
                     success = False
             if do_sddm:
-                if not set_sddm_wallpaper(target, x, y, w, h, rotation):
+                if not set_login_wallpaper(target, x, y, w, h, rotation):
                     success = False
             return success
 
@@ -659,7 +704,7 @@ def main():
     if "lockscreen" in targets:
         set_lockscreen_wallpaper(args.image)
     if "sddm" in targets:
-        set_sddm_wallpaper(args.image)
+        set_login_wallpaper(args.image)
 
 if __name__ == "__main__":
     main()

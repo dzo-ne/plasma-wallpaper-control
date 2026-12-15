@@ -199,6 +199,40 @@ def test_is_sddm_available():
         assert set_wallpaper.is_sddm_available(d) is True
     print("  [✓] false without a themes dir or theme, true with one")
 
+def test_detect_login_backend():
+    print("[*] Testing detect_login_backend() ...")
+    with tempfile.TemporaryDirectory() as d:
+        themes = os.path.join(d, "themes")
+        os.makedirs(os.path.join(themes, "breeze"))
+        no_themes = os.path.join(d, "no-themes")
+        unit = os.path.join(d, "display-manager.service")
+        none = (os.path.join(d, "absent-marker"),)
+        marker = os.path.join(d, "plasmalogin-marker")
+        open(marker, "w").close()
+
+        def link(target):
+            if os.path.lexists(unit):
+                os.remove(unit)
+            os.symlink(os.path.join(d, target), unit)
+
+        def detect(**kw):
+            args = dict(dm_unit_path=unit, sddm_themes_dir=themes, plasmalogin_markers=none)
+            args.update(kw)
+            return set_wallpaper.detect_login_backend(**args)
+
+        link("sddm.service")
+        assert detect() == ("sddm", "sddm")
+        assert detect(sddm_themes_dir=no_themes) == ("", "sddm")  # SDDM active but no themes to write to
+        link("plasmalogin.service")
+        assert detect() == ("plasmalogin", "plasmalogin")  # the link wins over installed SDDM themes
+        link("gdm.service")
+        assert detect() == ("", "gdm")
+        os.remove(unit)  # no systemd link: fall back to what is installed
+        assert detect() == ("sddm", "sddm")
+        assert detect(sddm_themes_dir=no_themes, plasmalogin_markers=(marker,)) == ("plasmalogin", "plasmalogin")
+        assert detect(sddm_themes_dir=no_themes) == ("", "")
+    print("  [✓] follows the display-manager link, falls back to installed files, flags unsupported managers")
+
 def test_missing_dependency_report():
     print("[*] Testing report_missing_dependency() shows a visible error ...")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -230,6 +264,7 @@ def main():
     test_find_qdbus()
     test_missing_dependency_report()
     test_is_sddm_available()
+    test_detect_login_backend()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 
