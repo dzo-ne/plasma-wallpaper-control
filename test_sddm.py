@@ -11,6 +11,7 @@ from PIL import Image
 
 # Import from bin/
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "bin"))
+import set_wallpaper
 from set_wallpaper import export_cropped_image, get_active_sddm_theme, to_file_url, from_file_url
 
 def test_url_handling():
@@ -169,6 +170,42 @@ def test_export_rotation():
         if os.path.isfile(src_tmp):
             os.remove(src_tmp)
 
+def test_find_qdbus():
+    print("[*] Testing find_qdbus() Qt 6 executable lookup (qdbus6 upstream, qdbus-qt6 on Fedora) ...")
+    original_which = set_wallpaper.shutil.which
+    try:
+        def fake(available):
+            return lambda name, *a, **k: f"/usr/bin/{name}" if name in available else None
+        set_wallpaper.shutil.which = fake({"qdbus-qt6"})
+        assert set_wallpaper.find_qdbus() == "/usr/bin/qdbus-qt6"
+        set_wallpaper.shutil.which = fake({"qdbus6", "qdbus-qt6"})
+        assert set_wallpaper.find_qdbus() == "/usr/bin/qdbus6"
+        set_wallpaper.shutil.which = fake({"qdbus"})  # unversioned qdbus may be Qt 5: never used
+        assert set_wallpaper.find_qdbus() is None
+        # Desktop apply reports failure instead of raising when no qdbus exists
+        assert set_wallpaper.set_desktop_wallpaper("/tmp/x.png") is False
+    finally:
+        set_wallpaper.shutil.which = original_which
+    print("  [✓] qdbus6 preferred, qdbus-qt6 fallback, no unversioned qdbus, clean failure when missing")
+
+def test_missing_dependency_report():
+    print("[*] Testing report_missing_dependency() shows a visible error ...")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QMessageBox
+    import io, contextlib
+    shown = []
+    original = QMessageBox.critical
+    QMessageBox.critical = staticmethod(lambda parent, title, text: shown.append((title, text)))
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):
+            set_wallpaper.report_missing_dependency(ModuleNotFoundError("No module named 'PyQt6.QtQuick'"))
+    finally:
+        QMessageBox.critical = original
+    assert len(shown) == 1 and "PyQt6.QtQuick" in shown[0][1] and "python3-pyqt6" in shown[0][1], shown
+    assert "PyQt6.QtQuick" in err.getvalue(), "message must also reach stderr for terminal users"
+    print("  [✓] dialog shown with module name and install hint, also printed to stderr")
+
 def test_sddm_theme_detection():
     print("[*] Testing get_active_sddm_theme() ...")
     theme = get_active_sddm_theme()
@@ -179,6 +216,8 @@ def main():
     test_url_handling()
     test_export_cropped_image()
     test_export_rotation()
+    test_find_qdbus()
+    test_missing_dependency_report()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 

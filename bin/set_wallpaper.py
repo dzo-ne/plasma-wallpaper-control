@@ -233,6 +233,14 @@ def apply_sddm_root(theme_name: str, temp_image_path: str):
     print(f"[✓] SDDM theme '{os.path.basename(theme_dir)}' updated with background '{dest_filename}'")
     sys.exit(0)
 
+def find_qdbus():
+    """Returns the Qt 6 qdbus executable (`qdbus6` upstream, `qdbus-qt6` on Fedora), or None."""
+    for name in ("qdbus6", "qdbus-qt6"):
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
 def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
     img_url = to_file_url(image_path)
 
@@ -250,8 +258,12 @@ def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h
         d.writeConfig("Rotation", {normalize_rotation(rotation)});
     }}
     """
+    qdbus = find_qdbus()
+    if qdbus is None:
+        print("[!] Error setting desktop wallpaper via DBus: neither 'qdbus6' nor 'qdbus-qt6' was found (install the Qt 6 tools package, e.g. qt6-qttools on Fedora)")
+        return False
     try:
-        subprocess.run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js_script], check=True)
+        subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js_script], check=True)
         print(f"[✓] Desktop wallpaper updated to: {img_url}")
         return True
     except Exception as e:
@@ -369,9 +381,35 @@ def toggle_context_menu():
     else:
         enable_context_menu()
 
+def report_missing_dependency(error):
+    """Shows a missing-dependency error where the user can see it.
+
+    The Dolphin service menu starts this script without a terminal, so a bare traceback is invisible.
+    """
+    message = (f"Wallpaper Control cannot start: {error}\n\n"
+               "The full PyQt6 package (with the QML/Quick modules) is required. "
+               "On Fedora: sudo dnf install python3-pyqt6")
+    print(f"[!] {message}", file=sys.stderr)
+    try:
+        from PyQt6.QtWidgets import QApplication, QMessageBox
+        app = QApplication.instance() or QApplication(sys.argv)
+        QMessageBox.critical(None, "Wallpaper Control", message)
+        return
+    except Exception:
+        pass
+    for cmd in (["kdialog", "--error", message, "--title", "Wallpaper Control"],
+                ["notify-send", "Wallpaper Control", message]):
+        if shutil.which(cmd[0]):
+            subprocess.run(cmd, check=False)
+            return
+
 def launch_crop_dialog(image_path):
-    from PyQt6.QtWidgets import QApplication
-    from PyQt6.QtQuick import QQuickView
+    try:
+        from PyQt6.QtWidgets import QApplication
+        from PyQt6.QtQuick import QQuickView
+    except ImportError as e:
+        report_missing_dependency(e)
+        sys.exit(1)
     from PyQt6.QtCore import QUrl, QObject, pyqtSlot, pyqtProperty, pyqtSignal
 
     raw_path = from_file_url(image_path)
