@@ -334,6 +334,17 @@ def test_missing_dependency_report():
     assert "PyQt6.QtQuick" in err.getvalue(), "message must also reach stderr for terminal users"
     print("  [✓] dialog shown with module name and install hint, also printed to stderr")
 
+def test_resolve_targets():
+    print("[*] Testing CLI target resolution ...")
+    r = set_wallpaper.resolve_targets
+    assert r("sddm") == r("login") == {"login"}
+    assert r("all") == {"desktop", "lockscreen", "login"}
+    assert r("both") == {"desktop", "lockscreen"}
+    assert r("desktop") == {"desktop"}
+    assert r("desktop", ["desktop", "sddm"]) == r("desktop", ["desktop", "login"]) == {"desktop", "login"}
+    assert r("all", ["sddm", "login"]) == {"login"}
+    print("  [✓] sddm and login are the same target; all includes it once")
+
 def test_sddm_theme_detection():
     print("[*] Testing get_active_sddm_theme() ...")
     theme = get_active_sddm_theme()
@@ -350,6 +361,7 @@ def main():
     test_detect_login_backend()
     test_plasmalogin_apply()
     test_login_dispatch()
+    test_resolve_targets()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 

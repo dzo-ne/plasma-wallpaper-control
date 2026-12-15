@@ -241,6 +241,46 @@ def test_dialog_rotation(engine):
     assert dlg.property("cfg_Rotation") == 0
     print("[✓] Dialog rotateImage keeps the ratio, fits to width around the projected centre, and nothing changes it afterwards")
 
+def test_dialog_login_checkbox(engine):
+    from PyQt6.QtCore import QObject, pyqtProperty
+    from PyQt6.QtQml import QQmlContext
+    print("\n--- Running login checkbox tests on CropDialogWindow.qml ---")
+
+    def make_stub(backend, label, manager):
+        class Stub(QObject):
+            @pyqtProperty(str, constant=True)
+            def loginBackend(self): return backend
+            @pyqtProperty(str, constant=True)
+            def loginBackendLabel(self): return label
+            @pyqtProperty(str, constant=True)
+            def loginManagerName(self): return manager
+        return Stub()
+
+    url = QUrl.fromLocalFile(os.path.abspath("contents/ui/CropDialogWindow.qml"))
+    cases = [
+        (None, "Login Screen (SDDM)", True, None),  # no bridge: previous behaviour
+        (make_stub("sddm", "SDDM", "sddm"), "Login Screen (SDDM)", True, None),
+        (make_stub("plasmalogin", "Plasma Login", "plasmalogin"), "Login Screen (Plasma Login)", True, None),
+        (make_stub("", "", "gdm"), "Login Screen", False, "Login screen wallpaper is not supported for gdm"),
+        (make_stub("", "", ""), "Login Screen", False, "No supported login manager found"),
+    ]
+    for stub, text, enabled, tip in cases:
+        ctx = QQmlContext(engine.rootContext())
+        if stub is not None:
+            ctx.setContextProperty("wallpaperBridge", stub)
+        component = QQmlComponent(engine, url)
+        # No cfg_Image, so the bridge-only image calls are not exercised
+        dlg = component.create(ctx)
+        assert dlg is not None, [e.toString() for e in component.errors()]
+        cb = dlg.findChild(QObject, "loginCheckbox")
+        assert cb is not None
+        assert cb.property("text") == text, cb.property("text")
+        assert cb.property("enabled") is enabled, (text, cb.property("enabled"))
+        if tip is not None:
+            assert cb.property("unsupportedTip") == tip, cb.property("unsupportedTip")
+        dlg.deleteLater()
+    print("[✓] Login checkbox label/enabled follow the bridge")
+
 def test_config_logic():
     app = QApplication(sys.argv)
     create_dummy_images()
@@ -372,6 +412,7 @@ def test_config_logic():
 
     test_rotation_logic(engine)
     test_dialog_rotation(engine)
+    test_dialog_login_checkbox(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True

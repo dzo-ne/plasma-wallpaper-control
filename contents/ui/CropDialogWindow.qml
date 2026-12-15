@@ -666,15 +666,21 @@ Rectangle {
             }
 
             QQC2.CheckBox {
-                id: sddmCheckbox
-                text: "Login Screen (SDDM)"
+                id: loginCheckbox
+                objectName: "loginCheckbox"
+                readonly property bool hasBridge: typeof wallpaperBridge !== "undefined"
+                // Backend is detected once per launch by the bridge; without a bridge keep the SDDM default
+                readonly property string backendLabel: hasBridge ? wallpaperBridge.loginBackendLabel : "SDDM"
+                readonly property bool loginSupported: !hasBridge || wallpaperBridge.loginBackend.length > 0
+                text: backendLabel.length > 0 ? "Login Screen (" + backendLabel + ")" : "Login Screen"
                 checked: false
-                // Greyed out when SDDM themes aren't installed (e.g. Plasma Login Manager systems)
-                readonly property bool sddmAvailable: typeof wallpaperBridge === "undefined" || wallpaperBridge.isSddmAvailable
-                enabled: sddmAvailable && !isApplying
-                QQC2.ToolTip.visible: !sddmAvailable && hovered
+                enabled: loginSupported && !isApplying
+                QQC2.ToolTip.visible: !loginSupported && hovered
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: "SDDM is not installed on this system"
+                readonly property string unsupportedTip: hasBridge && wallpaperBridge.loginManagerName.length > 0
+                    ? "Login screen wallpaper is not supported for " + wallpaperBridge.loginManagerName
+                    : "No supported login manager found"
+                QQC2.ToolTip.text: unsupportedTip
             }
 
             QQC2.BusyIndicator {
@@ -699,7 +705,7 @@ Rectangle {
                 text: "Apply"
                 icon.name: "dialog-ok-apply"
                 highlighted: true
-                enabled: (desktopCheckbox.checked || lockscreenCheckbox.checked || sddmCheckbox.checked) && !isApplying
+                enabled: (desktopCheckbox.checked || lockscreenCheckbox.checked || loginCheckbox.checked) && !isApplying
                 onClicked: {
                     if (typeof wallpaperBridge !== "undefined") {
                         isApplying = true;
@@ -710,15 +716,16 @@ Rectangle {
                             chosenPath,
                             desktopCheckbox.checked,
                             lockscreenCheckbox.checked,
-                            sddmCheckbox.checked,
+                            loginCheckbox.checked,
                             cfg_Rotation
                         );
                         isApplying = false;
                         if (ok) {
                             wallpaperBridge.closeWindow();
                         } else {
-                            if (sddmCheckbox.checked) {
-                                statusErrorMessage = "SDDM login screen update was cancelled or failed.";
+                            if (loginCheckbox.checked) {
+                                const label = loginCheckbox.backendLabel;
+                                statusErrorMessage = (label.length > 0 ? label + " login screen" : "Login screen") + " update was cancelled or failed.";
                             } else {
                                 statusErrorMessage = "Failed to apply wallpaper.";
                             }

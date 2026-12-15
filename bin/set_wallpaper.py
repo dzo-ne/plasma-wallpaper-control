@@ -592,6 +592,9 @@ def launch_crop_dialog(image_path):
         sys.exit(1)
     from PyQt6.QtCore import QUrl, QObject, pyqtSlot, pyqtProperty, pyqtSignal
 
+    # Detected once per launch: the checkbox label and every apply below share this result
+    login_backend, login_manager = detect_login_backend()
+
     raw_path = from_file_url(image_path)
     img_url = to_file_url(raw_path)
 
@@ -604,7 +607,7 @@ def launch_crop_dialog(image_path):
         contextMenuChanged = pyqtSignal()
 
         @pyqtSlot(float, float, float, float, str, bool, bool, bool, int, result=bool)
-        def applyTargets(self, x, y, w, h, chosen_path, do_desktop, do_lockscreen, do_sddm, rotation):
+        def applyTargets(self, x, y, w, h, chosen_path, do_desktop, do_lockscreen, do_login, rotation):
             target = chosen_path if chosen_path else raw_path
             success = True
             if do_desktop:
@@ -613,8 +616,8 @@ def launch_crop_dialog(image_path):
             if do_lockscreen:
                 if not set_lockscreen_wallpaper(target, x, y, w, h, rotation):
                     success = False
-            if do_sddm:
-                if not set_login_wallpaper(target, x, y, w, h, rotation):
+            if do_login:
+                if not set_login_wallpaper(target, x, y, w, h, rotation, backend=login_backend):
                     success = False
             return success
 
@@ -665,9 +668,17 @@ def launch_crop_dialog(image_path):
                 disable_context_menu()
             self.contextMenuChanged.emit()
 
-        @pyqtProperty(bool, constant=True)
-        def isSddmAvailable(self):
-            return is_sddm_available()
+        @pyqtProperty(str, constant=True)
+        def loginBackend(self):
+            return login_backend
+
+        @pyqtProperty(str, constant=True)
+        def loginBackendLabel(self):
+            return LOGIN_BACKEND_LABELS.get(login_backend, "")
+
+        @pyqtProperty(str, constant=True)
+        def loginManagerName(self):
+            return login_manager
 
         @pyqtProperty(bool, notify=contextMenuChanged)
         def isContextMenuEnabled(self):
@@ -749,11 +760,27 @@ def launch_crop_dialog(image_path):
     view.show()
     sys.exit(app.exec())
 
+def resolve_targets(target, targets=None):
+    """Maps --target/--targets to a set of {desktop, lockscreen, login}; 'sddm' is an alias for 'login'."""
+    if targets:
+        chosen = set(targets)
+    else:
+        chosen = {
+            "desktop": {"desktop"},
+            "lockscreen": {"lockscreen"},
+            "both": {"desktop", "lockscreen"},
+            "all": {"desktop", "lockscreen", "login"},
+        }.get(target, {target})
+    if "sddm" in chosen:
+        chosen.discard("sddm")
+        chosen.add("login")
+    return chosen
+
 def main():
     parser = argparse.ArgumentParser(description="Set Wallpaper Control wallpaper and manage Dolphin context menu in KDE Plasma 6")
     parser.add_argument("image", nargs="?", default="", help="Path to image file")
-    parser.add_argument("--target", choices=["desktop", "lockscreen", "sddm", "both", "all"], default="desktop", help="Where to apply wallpaper (default: desktop)")
-    parser.add_argument("--targets", nargs="+", choices=["desktop", "lockscreen", "sddm"], help="Multiple targets to apply wallpaper (e.g. --targets desktop sddm)")
+    parser.add_argument("--target", choices=["desktop", "lockscreen", "login", "sddm", "both", "all"], default="desktop", help="Where to apply wallpaper; login (alias sddm) is the login screen (default: desktop)")
+    parser.add_argument("--targets", nargs="+", choices=["desktop", "lockscreen", "login", "sddm"], help="Multiple targets to apply wallpaper (e.g. --targets desktop login)")
     parser.add_argument("--crop", action="store_true", help="Launch interactive crop selector dialog")
     parser.add_argument("--convert-image", action="store_true", help="Convert non-sRGB image to sRGB cache and print URL")
     parser.add_argument("--get-info", action="store_true", help="Get JSON metadata about image and color profile")
@@ -817,27 +844,15 @@ def main():
         launch_crop_dialog(args.image)
         return
 
-    # Determine selected targets
-    targets = set()
-    if args.targets:
-        targets = set(args.targets)
-    elif args.target == "desktop":
-        targets = {"desktop"}
-    elif args.target == "lockscreen":
-        targets = {"lockscreen"}
-    elif args.target == "sddm":
-        targets = {"sddm"}
-    elif args.target == "both":
-        targets = {"desktop", "lockscreen"}
-    elif args.target == "all":
-        targets = {"desktop", "lockscreen", "sddm"}
+    targets = resolve_targets(args.target, args.targets)
 
     if "desktop" in targets:
         set_desktop_wallpaper(args.image)
     if "lockscreen" in targets:
         set_lockscreen_wallpaper(args.image)
-    if "sddm" in targets:
-        set_login_wallpaper(args.image)
+    if "login" in targets:
+        backend, _ = detect_login_backend()  # once per run
+        set_login_wallpaper(args.image, backend=backend)
 
 if __name__ == "__main__":
     main()
