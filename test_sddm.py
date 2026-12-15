@@ -233,6 +233,89 @@ def test_detect_login_backend():
         assert detect(sddm_themes_dir=no_themes) == ("", "")
     print("  [✓] follows the display-manager link, falls back to installed files, flags unsupported managers")
 
+def test_plasmalogin_apply():
+    print("[*] Testing apply_plasmalogin_root() with a fake greeter home and config ...")
+    import getpass, stat, subprocess
+    me = getpass.getuser()
+
+    def read_conf(conf, *groups_and_key):
+        *groups, key = groups_and_key
+        cmd = ["kreadconfig6", "--file", conf]
+        for g in groups:
+            cmd += ["--group", g]
+        return subprocess.run(cmd + ["--key", key], capture_output=True, text=True).stdout.strip()
+
+    def run_helper(src, home, conf):
+        try:
+            set_wallpaper.apply_plasmalogin_root(src, conf_path=conf, user=me, state_dir=home)
+        except SystemExit as e:
+            return e.code
+        return None
+
+    with tempfile.TemporaryDirectory() as d:
+        home = os.path.join(d, "home"); os.mkdir(home)
+        conf = os.path.join(d, "plasmalogin.conf")
+        with open(conf, "w") as f:
+            f.write("[Users]\n#RememberLastUser=true\n")
+        dest_dir = os.path.join(home, set_wallpaper.PLASMALOGIN_WALLPAPER_DIRNAME)
+
+        # Happy path: copied, 0644, config points at it, temp file removed
+        src = os.path.join(d, "crop.png")
+        Image.new("RGB", (8, 4), (10, 200, 30)).save(src)
+        assert run_helper(src, home, conf) == 0
+        dest = os.path.join(dest_dir, "login.png")
+        assert os.path.isfile(dest) and not os.path.exists(src)
+        assert stat.S_IMODE(os.stat(dest).st_mode) == 0o644
+        assert stat.S_IMODE(os.stat(dest_dir).st_mode) == 0o755
+        with Image.open(dest) as img:
+            assert img.size == (8, 4) and img.getpixel((0, 0)) == (10, 200, 30)
+        assert read_conf(conf, "Greeter", "WallpaperPluginId") == "org.kde.image"
+        assert read_conf(conf, "Greeter", "Wallpaper", "org.kde.image", "General", "Image") == to_file_url(dest)
+
+        # A new apply with another extension replaces the old file instead of piling up
+        src = os.path.join(d, "crop.jpg")
+        Image.new("RGB", (8, 4), (0, 0, 255)).save(src)
+        assert run_helper(src, home, conf) == 0
+        assert sorted(os.listdir(dest_dir)) == ["login.jpg"]
+        assert read_conf(conf, "Greeter", "Wallpaper", "org.kde.image", "General", "Image").endswith("/login.jpg")
+
+        # The source must be a regular file: symlinks and directories are refused, nothing changes
+        secret = os.path.join(d, "secret.txt")
+        with open(secret, "w") as f:
+            f.write("not for the greeter")
+        link = os.path.join(d, "link.png")
+        os.symlink(secret, link)
+        assert run_helper(link, home, conf) == 1
+        assert run_helper(d, home, conf) == 1
+        assert run_helper(os.path.join(d, "missing.png"), home, conf) == 1
+        assert sorted(os.listdir(dest_dir)) == ["login.jpg"]
+
+        # A symlink planted in place of our folder is replaced by a real folder, not followed
+        elsewhere = os.path.join(d, "elsewhere"); os.mkdir(elsewhere)
+        import shutil as _sh
+        _sh.rmtree(dest_dir)
+        os.symlink(elsewhere, dest_dir)
+        src = os.path.join(d, "crop2.png")
+        Image.new("RGB", (8, 4), (1, 2, 3)).save(src)
+        assert run_helper(src, home, conf) == 0
+        assert not os.path.islink(dest_dir) and os.listdir(elsewhere) == []
+    print("  [✓] copies as 0644, writes Greeter keys, replaces old files, refuses links and non-files")
+
+def test_login_dispatch():
+    print("[*] Testing set_login_wallpaper() backend dispatch ...")
+    calls = []
+    orig = (set_wallpaper.set_sddm_wallpaper, set_wallpaper.set_plasmalogin_wallpaper)
+    set_wallpaper.set_sddm_wallpaper = lambda *a, **k: calls.append("sddm") or True
+    set_wallpaper.set_plasmalogin_wallpaper = lambda *a, **k: calls.append("plasmalogin") or True
+    try:
+        assert set_wallpaper.set_login_wallpaper("/tmp/x.png", backend="sddm") is True
+        assert set_wallpaper.set_login_wallpaper("/tmp/x.png", backend="plasmalogin") is True
+        assert set_wallpaper.set_login_wallpaper("/tmp/x.png", backend="") is False
+    finally:
+        set_wallpaper.set_sddm_wallpaper, set_wallpaper.set_plasmalogin_wallpaper = orig
+    assert calls == ["sddm", "plasmalogin"], calls
+    print("  [✓] sddm and plasmalogin routed to their backends, unsupported refused")
+
 def test_missing_dependency_report():
     print("[*] Testing report_missing_dependency() shows a visible error ...")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -265,6 +348,8 @@ def main():
     test_missing_dependency_report()
     test_is_sddm_available()
     test_detect_login_backend()
+    test_plasmalogin_apply()
+    test_login_dispatch()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 

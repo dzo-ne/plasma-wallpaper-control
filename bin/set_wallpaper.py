@@ -273,6 +273,102 @@ def apply_sddm_root(theme_name: str, temp_image_path: str):
     print(f"[✓] SDDM theme '{os.path.basename(theme_dir)}' updated with background '{dest_filename}'")
     sys.exit(0)
 
+PLASMALOGIN_CONF = "/etc/plasmalogin.conf"
+PLASMALOGIN_USER = "plasmalogin"
+PLASMALOGIN_WALLPAPER_DIRNAME = "plasma-crop-wallpaper"
+MAX_LOGIN_IMAGE_BYTES = 64 * 1024 * 1024
+
+def _fail_root(message):
+    print(f"[!] {message}", file=sys.stderr)
+    sys.exit(1)
+
+def apply_plasmalogin_root(temp_image_path: str, conf_path=PLASMALOGIN_CONF, user=PLASMALOGIN_USER, state_dir=None):
+    """
+    Executed as root via pkexec.
+    Copies the cropped image into <plasmalogin home>/plasma-crop-wallpaper/ (owned by the greeter user,
+    0644, SELinux label restored) and points the Plasma Login Manager greeter at it in
+    /etc/plasmalogin.conf. Our own folder is used because the System Settings module wipes
+    <plasmalogin home>/wallpapers/ on every save.
+    """
+    import pwd
+    import stat
+
+    try:
+        pw = pwd.getpwnam(user)
+    except KeyError:
+        _fail_root(f"Plasma Login Manager user '{user}' not found")
+    home = state_dir or pw.pw_dir
+    if not os.path.isdir(home):
+        _fail_root(f"Plasma Login Manager state directory not found: {home}")
+    if not shutil.which("kwriteconfig6"):
+        _fail_root("kwriteconfig6 not found")
+
+    # The source path comes from the (unprivileged) caller: only accept a regular file, never a link
+    try:
+        st = os.lstat(temp_image_path)
+    except OSError:
+        _fail_root(f"Cropped image not found: {temp_image_path}")
+    if not stat.S_ISREG(st.st_mode):
+        _fail_root(f"Cropped image is not a regular file: {temp_image_path}")
+    if st.st_size > MAX_LOGIN_IMAGE_BYTES:
+        _fail_root(f"Cropped image is too large ({st.st_size} bytes)")
+    ext = os.path.splitext(temp_image_path)[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg"):
+        ext = ".png"
+
+    dest_dir = os.path.join(home, PLASMALOGIN_WALLPAPER_DIRNAME)
+    dest_path = os.path.join(dest_dir, "login" + ext)
+    try:
+        if os.path.islink(dest_dir):
+            os.remove(dest_dir)
+        os.makedirs(dest_dir, mode=0o755, exist_ok=True)
+        os.chown(dest_dir, pw.pw_uid, pw.pw_gid)
+        os.chmod(dest_dir, 0o755)
+        for old in os.listdir(dest_dir):
+            if old.startswith("login."):
+                os.remove(os.path.join(dest_dir, old))
+
+        # Copy into a newly created file (never move): a moved /tmp file would keep its tmp SELinux label
+        src_fd = os.open(temp_image_path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            dst_fd = os.open(dest_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            try:
+                while True:
+                    chunk = os.read(src_fd, 1024 * 1024)
+                    if not chunk:
+                        break
+                    os.write(dst_fd, chunk)
+                os.fchown(dst_fd, pw.pw_uid, pw.pw_gid)
+                os.fchmod(dst_fd, 0o644)
+            finally:
+                os.close(dst_fd)
+        finally:
+            os.close(src_fd)
+    except OSError as e:
+        _fail_root(f"Error copying wallpaper to {dest_path}: {e}")
+
+    if shutil.which("restorecon"):
+        subprocess.run(["restorecon", "-R", dest_dir], capture_output=True, check=False)
+
+    wallpaper_group = ["--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.image", "--group", "General"]
+    try:
+        subprocess.run(["kwriteconfig6", "--file", conf_path, "--group", "Greeter",
+                        "--key", "WallpaperPluginId", "org.kde.image"], check=True)
+        subprocess.run(["kwriteconfig6", "--file", conf_path, *wallpaper_group,
+                        "--key", "Image", to_file_url(dest_path)], check=True)
+        subprocess.run(["kwriteconfig6", "--file", conf_path, *wallpaper_group,
+                        "--key", "PreviewImage", "--delete"], check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        _fail_root(f"Error writing {conf_path}: {e}")
+
+    try:
+        os.remove(temp_image_path)
+    except OSError:
+        pass
+
+    print(f"[✓] Plasma Login Manager greeter wallpaper set to '{dest_path}'")
+    sys.exit(0)
+
 def find_qdbus():
     """Returns the Qt 6 qdbus executable (`qdbus6` upstream, `qdbus-qt6` on Fedora), or None."""
     for name in ("qdbus6", "qdbus-qt6"):
@@ -361,6 +457,36 @@ def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.
             except OSError:
                 pass
 
+def set_plasmalogin_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
+    """Crops and exports the image, then prompts for root permissions via pkexec to update the Plasma Login Manager."""
+    if not shutil.which("pkexec"):
+        print("[!] pkexec not found: cannot update the Plasma Login Manager wallpaper.")
+        return False
+    try:
+        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation)
+    except Exception as e:
+        print(f"[!] Error exporting cropped image for the Plasma Login Manager: {e}")
+        return False
+
+    cmd = ["pkexec", sys.executable, os.path.abspath(__file__), "--internal-plasmalogin-apply", temp_crop]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            print("[✓] Plasma Login Manager wallpaper updated successfully.")
+            return True
+        err_msg = res.stderr.strip() or res.stdout.strip()
+        print(f"[!] Plasma Login Manager update cancelled or failed (exit code {res.returncode}): {err_msg}")
+        return False
+    except Exception as e:
+        print(f"[!] Error executing privileged Plasma Login Manager update: {e}")
+        return False
+    finally:
+        if os.path.isfile(temp_crop):
+            try:
+                os.remove(temp_crop)
+            except OSError:
+                pass
+
 def set_login_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, backend=None):
     """Applies the cropped image to the login screen of the detected (or given) backend."""
     if backend is None:
@@ -369,6 +495,8 @@ def set_login_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1
         dm_name = backend
     if backend == "sddm":
         return set_sddm_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation)
+    if backend == "plasmalogin":
+        return set_plasmalogin_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation)
     name = dm_name or "unknown"
     print(f"[!] Login screen wallpaper is not supported for display manager '{name}'.")
     return False
@@ -635,6 +763,7 @@ def main():
     parser.add_argument("--status-context-menu", action="store_true", help="Print Dolphin context menu active status")
     parser.add_argument("--heal", action="store_true", help="Heal legacy context menu configuration if disabled by earlier versions")
     parser.add_argument("--internal-sddm-apply", nargs=2, metavar=("THEME", "TEMP_IMAGE"), help=argparse.SUPPRESS)
+    parser.add_argument("--internal-plasmalogin-apply", metavar="TEMP_IMAGE", help=argparse.SUPPRESS)
 
     args = parser.parse_args()
 
@@ -642,6 +771,10 @@ def main():
     if args.internal_sddm_apply:
         theme, temp_img = args.internal_sddm_apply
         apply_sddm_root(theme, temp_img)
+        return
+
+    if args.internal_plasmalogin_apply:
+        apply_plasmalogin_root(args.internal_plasmalogin_apply)
         return
 
     if args.heal:
