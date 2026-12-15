@@ -669,10 +669,10 @@ Rectangle {
                 id: loginCheckbox
                 objectName: "loginCheckbox"
                 readonly property bool hasBridge: typeof wallpaperBridge !== "undefined"
-                // Backend is detected once per launch by the bridge; without a bridge keep the SDDM default
-                readonly property string backendLabel: hasBridge ? wallpaperBridge.loginBackendLabel : "SDDM"
+                // Backend (SDDM, Plasma Login, ...) is detected once per launch by the bridge; the label
+                // stays generic because users don't need to know which one is in use
                 readonly property bool loginSupported: !hasBridge || wallpaperBridge.loginBackend.length > 0
-                text: backendLabel.length > 0 ? "Login Screen (" + backendLabel + ")" : "Login Screen"
+                text: "Login Screen"
                 checked: false
                 enabled: loginSupported && !isApplying
                 QQC2.ToolTip.visible: !loginSupported && hovered
@@ -724,8 +724,7 @@ Rectangle {
                             wallpaperBridge.closeWindow();
                         } else {
                             if (loginCheckbox.checked) {
-                                const label = loginCheckbox.backendLabel;
-                                statusErrorMessage = (label.length > 0 ? label + " login screen" : "Login screen") + " update was cancelled or failed.";
+                                statusErrorMessage = "Login screen update was cancelled or failed.";
                             } else {
                                 statusErrorMessage = "Failed to apply wallpaper.";
                             }

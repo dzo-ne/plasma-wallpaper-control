@@ -148,8 +148,6 @@ def is_sddm_available(themes_dir="/usr/share/sddm/themes"):
 # Login screen (display manager) backends. Detection is cheap, so it runs once per launch instead of
 # being stored: the display manager can change after install (Fedora KDE moved from SDDM to the
 # Plasma Login Manager).
-LOGIN_BACKEND_LABELS = {"sddm": "SDDM", "plasmalogin": "Plasma Login"}
-
 def detect_login_backend(dm_unit_path="/etc/systemd/system/display-manager.service",
                          sddm_themes_dir="/usr/share/sddm/themes",
                          plasmalogin_markers=("/usr/bin/plasmalogin", "/etc/plasmalogin.conf")):
@@ -671,10 +669,6 @@ def launch_crop_dialog(image_path):
         @pyqtProperty(str, constant=True)
         def loginBackend(self):
             return login_backend
-
-        @pyqtProperty(str, constant=True)
-        def loginBackendLabel(self):
-            return LOGIN_BACKEND_LABELS.get(login_backend, "")
 
         @pyqtProperty(str, constant=True)
         def loginManagerName(self):

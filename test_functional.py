@@ -246,23 +246,22 @@ def test_dialog_login_checkbox(engine):
     from PyQt6.QtQml import QQmlContext
     print("\n--- Running login checkbox tests on CropDialogWindow.qml ---")
 
-    def make_stub(backend, label, manager):
+    def make_stub(backend, manager):
         class Stub(QObject):
             @pyqtProperty(str, constant=True)
             def loginBackend(self): return backend
-            @pyqtProperty(str, constant=True)
-            def loginBackendLabel(self): return label
             @pyqtProperty(str, constant=True)
             def loginManagerName(self): return manager
         return Stub()
 
     url = QUrl.fromLocalFile(os.path.abspath("contents/ui/CropDialogWindow.qml"))
     cases = [
-        (None, "Login Screen (SDDM)", True, None),  # no bridge: previous behaviour
-        (make_stub("sddm", "SDDM", "sddm"), "Login Screen (SDDM)", True, None),
-        (make_stub("plasmalogin", "Plasma Login", "plasmalogin"), "Login Screen (Plasma Login)", True, None),
-        (make_stub("", "", "gdm"), "Login Screen", False, "Login screen wallpaper is not supported for gdm"),
-        (make_stub("", "", ""), "Login Screen", False, "No supported login manager found"),
+        # The label never names the backend; only an unsupported manager is named, in the tooltip
+        (None, "Login Screen", True, None),  # no bridge: enabled as before
+        (make_stub("sddm", "sddm"), "Login Screen", True, None),
+        (make_stub("plasmalogin", "plasmalogin"), "Login Screen", True, None),
+        (make_stub("", "gdm"), "Login Screen", False, "Login screen wallpaper is not supported for gdm"),
+        (make_stub("", ""), "Login Screen", False, "No supported login manager found"),
     ]
     for stub, text, enabled, tip in cases:
         ctx = QQmlContext(engine.rootContext())

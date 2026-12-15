@@ -60,7 +60,7 @@ kpackagetool6 --type Plasma/Wallpaper --upgrade .
 1. Right-click any image file in Dolphin.
 2. Select **Set as Wallpaper…**
 3. Optionally rotate the image with the **Rotation** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen**), and click **Apply**.
-4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login manager (SDDM or Plasma Login Manager).
+4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login screen.
 
 ## Uninstallation
 
