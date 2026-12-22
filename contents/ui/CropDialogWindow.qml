@@ -224,6 +224,9 @@ Rectangle {
                 text: "Reset"
                 icon.name: "edit-reset"
                 onClicked: resetCrop()
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: "Reset the crop box and its aspect ratio"
             }
 
             Item { Layout.fillWidth: true } // spacer
@@ -277,17 +280,18 @@ Rectangle {
                 QQC2.ToolTip.text: text
             }
 
-            QQC2.ToolButton {
+            // Same look as the crop's Reset; the row label tells which one it is
+            QQC2.Button {
                 objectName: "resetImageButton"
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                text: "Reset"
                 icon.name: "edit-reset"
-                display: QQC2.AbstractButton.IconOnly
-                text: "Reset rotation and flips"
                 enabled: rawPreviewImage.status === Image.Ready
                          && (cfg_Rotation !== 0 || cfg_FlipHorizontal || cfg_FlipVertical)
                 onClicked: windowRoot.resetImage()
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: text
+                QQC2.ToolTip.text: "Reset rotation and flips"
             }
         }
 

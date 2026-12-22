@@ -365,6 +365,9 @@ ColumnLayout {
                 text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Reset")
                 icon.name: "edit-reset"
                 onClicked: resetCrop()
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Reset the crop box and its aspect ratio")
             }
         }
 
@@ -417,17 +420,18 @@ ColumnLayout {
                 QQC2.ToolTip.text: text
             }
 
-            QQC2.ToolButton {
+            // Same look as the crop's Reset; the row label tells which one it is
+            QQC2.Button {
                 objectName: "resetImageButton"
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Reset")
                 icon.name: "edit-reset"
-                display: QQC2.AbstractButton.IconOnly
-                text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Reset rotation and flips")
                 enabled: rawPreviewImage.status === Image.Ready
                          && (cfg_Rotation !== 0 || cfg_FlipHorizontal || cfg_FlipVertical)
                 onClicked: root.resetImage()
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                QQC2.ToolTip.text: text
+                QQC2.ToolTip.text: i18nd("plasma_wallpaper_org.kde.cropwallpaper", "Reset rotation and flips")
             }
         }
     }
