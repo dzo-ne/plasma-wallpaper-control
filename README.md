@@ -9,7 +9,7 @@ Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail
 ## Features
 
 - **Crop**: Drag, zoom (`Ctrl + Wheel`) and resize the crop box from any side or corner. Hold `Ctrl` to resize around the center. Use presets for your screen and common aspect ratios, or go freeform.
-- **Rotate & Flip**: Turn the image in 90° steps, or flip it horizontally or vertically.
+- **Rotate & Flip**: Turn the image in 90° steps, or flip it horizontally or vertically. One click undoes it all.
 - **High Image Quality**: Keeps more fine detail than Plasma's default wallpaper at most sizes, including on high-DPI and multi-monitor setups.
 - **Desktop, Lock Screen & Login Screen**: Apply to any of them, or all at once. Supports SDDM and Plasma Login Manager.
 - **Dolphin Integration**: Right-click any image and choose "Set as Wallpaper…".

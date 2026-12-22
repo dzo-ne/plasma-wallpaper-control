@@ -276,6 +276,19 @@ Rectangle {
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                 QQC2.ToolTip.text: text
             }
+
+            QQC2.ToolButton {
+                objectName: "resetImageButton"
+                icon.name: "edit-reset"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Reset rotation and flips"
+                enabled: rawPreviewImage.status === Image.Ready
+                         && (cfg_Rotation !== 0 || cfg_FlipHorizontal || cfg_FlipVertical)
+                onClicked: windowRoot.resetImage()
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
         }
 
         // -------------------------------------------------------------
@@ -869,6 +882,13 @@ Rectangle {
         cfg_CropY = c.y;
         cfg_FlipHorizontal = flip.horizontal;
         cfg_FlipVertical = flip.vertical;
+    }
+
+    // Undoes all rotation and flips. The crop box follows the image as it does for the single steps.
+    function resetImage() {
+        if (cfg_Rotation !== 0) rotateImage(-cfg_Rotation);
+        if (cfg_FlipHorizontal) flipImage(true);
+        if (cfg_FlipVertical) flipImage(false);
     }
 
     function centerCurrentCrop() {

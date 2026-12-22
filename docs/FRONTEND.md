@@ -53,6 +53,7 @@ To eliminate drift and ensure resolution independence across multi-monitor setup
 - `rotateCrop(crop, delta, imgW, imgH, targetAspect)`: what the rotate buttons use. 180° is exact. On a quarter turn the box keeps its aspect (the locked ratio, or the box's own pixel aspect in Free mode) and grows to the largest size that fits the rotated image, usually the full width. It is placed around the projected box centre and shifted minimally to stay inside the image. Rotating never calls `fitToScreenCrop`/`enforceCurrentAspectRatio` (those only run on image load or explicit user actions).
 - `flipCrop(crop, h, v)`: mirrors a box with its image.
 - `toggleFlip(flipH, flipV, rot, displayedHorizontally)`: what the flip buttons use. The stored flags mirror the raw file **before** rotation (like `Image.mirror`/`mirrorVertically`), so at 90/270 flipping the displayed image horizontally toggles `FlipVertical` and vice versa.
+- `resetImage()` in both windows undoes the rotation and then the flips through the same helpers, so the crop box follows the image. It leaves the aspect ratio mode alone, unlike `resetCrop()`, which only touches the crop box.
 - `cropToRaw(crop, rot, flipH, flipV)`: inverse rotation, then inverse flip, to raw-file space, used by `main.qml` to compute `rawCrop`.
 
 ### Scaling Quality

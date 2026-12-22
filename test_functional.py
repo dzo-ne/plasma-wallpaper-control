@@ -450,6 +450,40 @@ def test_resize(engine):
         win.close()
         print(f"[✓] {qml}: eight handles, locked ratio, Ctrl from the centre, borders and minimum size")
 
+def test_reset_image(engine):
+    from PyQt6.QtCore import QObject, QPointF, Qt
+    print("\n--- Running rotation and flip reset tests ---")
+    start = (0.1, 0.2, 0.3, 0.4)
+    def orientation(page):
+        return [page.property(k) for k in ("cfg_Rotation", "cfg_FlipHorizontal", "cfg_FlipVertical")]
+    for qml in ("config.qml", "CropDialogWindow.qml"):
+        win, page = load_crop_window(engine, qml, start, 1)
+        button = page.findChild(QObject, "resetImageButton")
+        assert not button.property("enabled"), f"{qml}: reset enabled with nothing to reset"
+        for rotation in (0, 90, 180, 270):
+            for h in (False, True):
+                for v in (False, True):
+                    for k, val in zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), start):
+                        page.setProperty(k, val)
+                    if h: page.flipImage(True)
+                    if v: page.flipImage(False)
+                    if rotation: page.rotateImage(rotation)
+                    assert button.property("enabled") == (rotation != 0 or h or v), (qml, rotation, h, v)
+                    if button.property("enabled"):
+                        p = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+                        QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p)
+                    assert orientation(page) == [0, False, False], (qml, rotation, h, v, orientation(page))
+                    assert page.property("cfg_AspectRatioMode") == 1
+                    got = get_crop(page)
+                    if rotation in (0, 180):  # quarter turns refit the box, see rotateCrop()
+                        assert all(abs(a - b) < 1e-9 for a, b in zip(got, start)), (qml, rotation, h, v, got)
+                    else:
+                        assert abs(got[2] / got[3] - 0.75) < 1e-9, (qml, rotation, h, v, got)
+                        assert got[0] >= 0 and got[1] >= 0 and got[0] + got[2] <= 1 + 1e-9 and got[1] + got[3] <= 1 + 1e-9
+                    assert not button.property("enabled")
+        win.close()
+        print(f"[✓] {qml}: one click undoes all 16 rotation and flip combinations")
+
 def test_dialog_login_checkbox(engine):
     from PyQt6.QtCore import QObject, pyqtProperty
     from PyQt6.QtQml import QQmlContext
@@ -627,6 +661,7 @@ def test_config_logic():
     test_dialog_login_checkbox(engine)
     test_wheel_zoom(engine)
     test_resize(engine)
+    test_reset_image(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True
