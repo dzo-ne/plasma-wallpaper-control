@@ -28,6 +28,9 @@ QT_QPA_PLATFORM=offscreen python3 test_runner.py
 QT_QPA_PLATFORM=offscreen python3 test_functional.py
 python3 test_sddm.py
 
+# Image quality comparison with Plasma's default wallpaper (invisible session, no desktop changes; needs a GPU)
+./tools/benchmark_quality.py
+
 # Safe read-only CLI inspection (no desktop/system changes)
 python3 bin/set_wallpaper.py --get-info /path/to/image.jpg
 python3 bin/set_wallpaper.py --status-context-menu
