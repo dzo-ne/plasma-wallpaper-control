@@ -2,7 +2,7 @@
 
 A standalone wallpaper plugin and management utility for KDE Plasma 6 that provides interactive image selection, panning, zooming, precision aspect-ratio cropping, and multi-surface synchronization.
 
-<img width="1378" height="1038" alt="image" src="https://github.com/user-attachments/assets/200620f5-69d6-4b8f-a94f-640cfdc0eb93" />
+<img width="1378" height="1038" alt="image" src="https://github.com/user-attachments/assets/facd7d28-4876-4a1e-89a1-387c4d820c04" />
 
 ## Features
 
