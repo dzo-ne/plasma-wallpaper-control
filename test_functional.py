@@ -7,6 +7,7 @@ and property updates in config.qml.
 import sys
 import os
 from PyQt6.QtWidgets import QApplication
+from PyQt6.QtTest import QTest
 from PyQt6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PyQt6.QtCore import QUrl, QTimer
 from PyQt6.QtGui import QImage, QColor, QPainter
@@ -313,6 +314,68 @@ def test_dialog_rotation(engine):
     print("[✓] Dialog flipImage mirrors the displayed image and its crop box")
     print("[✓] Dialog rotateImage keeps the ratio, fits to width around the projected centre, and nothing changes it afterwards")
 
+def load_crop_window(engine, qml, crop, mode):
+    """Shows config.qml or CropDialogWindow.qml in a window with a 3840x2160 image and the given crop."""
+    from PyQt6.QtCore import QEventLoop
+    from PyQt6.QtQuick import QQuickWindow
+    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(f"contents/ui/{qml}")))
+    page = component.createWithInitialProperties(dict(
+        zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), crop),
+        cfg_Image="file:///tmp/wallpaper_sample_16_9.png", cfg_AspectRatioMode=mode))
+    assert page is not None, [e.toString() for e in component.errors()]
+    win = QQuickWindow()
+    win.resize(1100, 1000)
+    page.setParentItem(win.contentItem())
+    page.setWidth(1100)
+    page.setHeight(1000)
+    win.show()
+    loop = QEventLoop()
+    QTimer.singleShot(500, loop.quit)
+    loop.exec()
+    # Loading may enforce the ratio mode, so set the crop again
+    for k, v in zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), crop):
+        page.setProperty(k, v)
+    QTest.qWait(50)
+    return win, page
+
+def get_crop(page):
+    return [page.property(k) for k in ("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight")]
+
+def crop_point(page, fx, fy):
+    """Window position of a point of the crop box; (0, 0) is its top left and (1, 1) its bottom right."""
+    from PyQt6.QtCore import QObject, QPointF
+    view = page.findChild(QObject, "cropViewport")
+    p = QPointF(view.property("boxX") + fx * view.property("boxW"), view.property("boxY") + fy * view.property("boxH"))
+    return view.mapToScene(p)
+
+def test_wheel_zoom(engine):
+    from PyQt6.QtCore import QPoint, Qt
+    from PyQt6.QtGui import QWheelEvent
+    print("\n--- Running Ctrl + wheel tests ---")
+    for qml in ("config.qml", "CropDialogWindow.qml"):
+        win, page = load_crop_window(engine, qml, (0.2, 0.2, 0.5, 0.5), 1)
+        def wheel(delta, modifier, fx=0.25, fy=0.75):
+            p = crop_point(page, fx, fy)
+            QApplication.sendEvent(win, QWheelEvent(p, p, QPoint(), QPoint(0, delta), Qt.MouseButton.NoButton, modifier,
+                                                    Qt.ScrollPhase.NoScrollPhase, False))
+        ctrl, plain = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.NoModifier
+        wheel(120, plain)
+        assert get_crop(page) == [0.2, 0.2, 0.5, 0.5], f"{qml}: the plain wheel changed the crop"
+        wheel(120, ctrl)
+        x, y, w, h = get_crop(page)
+        assert abs(w - 0.47) < 1e-6 and abs(h - 0.47) < 1e-6, (qml, get_crop(page))
+        # The point under the mouse stays at the same place in the box
+        assert abs(x + 0.25 * w - 0.325) < 1e-3 and abs(y + 0.75 * h - 0.575) < 1e-3, (qml, get_crop(page))
+        for _ in range(40):
+            wheel(-120, ctrl)
+        assert all(abs(a - b) < 1e-9 for a, b in zip(get_crop(page), (0, 0, 1, 1))), (qml, get_crop(page))
+        for _ in range(200):
+            wheel(120, ctrl)
+        x, y, w, h = get_crop(page)
+        assert 0 < w == h and x >= 0 and y >= 0 and x + w <= 1 and y + h <= 1, (qml, get_crop(page))
+        win.close()
+        print(f"[✓] {qml}: Ctrl + wheel zooms around the mouse, the plain wheel does not")
+
 def test_dialog_login_checkbox(engine):
     from PyQt6.QtCore import QObject, pyqtProperty
     from PyQt6.QtQml import QQmlContext
@@ -488,6 +551,7 @@ def test_config_logic():
     test_rotation_logic(engine)
     test_dialog_rotation(engine)
     test_dialog_login_checkbox(engine)
+    test_wheel_zoom(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True

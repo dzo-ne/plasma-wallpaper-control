@@ -12,6 +12,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.kquickcontrols as KQuickControls
 import org.kde.plasma.plasma5support as Plasma5Support
 import "rotation.js" as Rotation
+import "cropbox.js" as CropBox
 
 ColumnLayout {
     id: root
@@ -552,6 +553,7 @@ ColumnLayout {
         // Viewport Display Geometry Math Item
         Item {
             id: viewport
+            objectName: "cropViewport"
             anchors.fill: parent
             visible: rawPreviewImage.status === Image.Ready && rawPreviewImage.implicitWidth > 0
 
@@ -573,24 +575,6 @@ ColumnLayout {
                 readonly property real boxY: dispY + cfg_CropY * dispH
                 readonly property real boxW: cfg_CropWidth * dispW
                 readonly property real boxH: cfg_CropHeight * dispH
-
-                // Background Canvas Wheel Zoom Handler
-                MouseArea {
-                    anchors.fill: parent
-                    z: -1
-                    acceptedButtons: Qt.NoButton
-                    onWheel: (wheel) => {
-                        if (wheel.modifiers & Qt.ControlModifier) {
-                            wheel.accepted = true;
-                            const zoomStep = wheel.angleDelta.y > 0 ? 0.94 : 1.06;
-                            const mouseNormX = (wheel.x - viewport.dispX) / viewport.dispW;
-                            const mouseNormY = (wheel.y - viewport.dispY) / viewport.dispH;
-                            zoomCrop(zoomStep, mouseNormX, mouseNormY);
-                        } else {
-                            wheel.accepted = false;
-                        }
-                    }
-                }
 
                 // Dark Mask: Top
                 Rectangle {
@@ -830,7 +814,18 @@ ColumnLayout {
                         return null;
                     }
 
+                    // Ctrl + wheel zooms the crop box; the plain wheel scrolls the page
                     onWheel: (wheel) => {
+                        if (wheel.modifiers & Qt.ControlModifier) {
+                            wheel.accepted = true;
+                            if (!pressed && viewport.dispW > 0 && viewport.dispH > 0) {
+                                root.applyCrop(CropBox.zoomCrop(root.currentCrop(), wheel.angleDelta.y,
+                                                                (wheel.x - viewport.dispX) / viewport.dispW,
+                                                                (wheel.y - viewport.dispY) / viewport.dispH,
+                                                                viewport.dispW, viewport.dispH));
+                            }
+                            return;
+                        }
                         const f = getFlickable();
                         if (f) {
                             const dy = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y;
@@ -1069,6 +1064,17 @@ ColumnLayout {
         cfg_CropHeight = hn;
         cfg_CropX = newU;
         cfg_CropY = newV;
+    }
+
+    function currentCrop() {
+        return { x: cfg_CropX, y: cfg_CropY, width: cfg_CropWidth, height: cfg_CropHeight };
+    }
+
+    function applyCrop(crop) {
+        cfg_CropX = crop.x;
+        cfg_CropY = crop.y;
+        cfg_CropWidth = crop.width;
+        cfg_CropHeight = crop.height;
     }
 
     // Rotates the image by deltaDegrees (+90 clockwise, -90 anticlockwise). The crop box follows the

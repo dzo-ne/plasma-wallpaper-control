@@ -9,6 +9,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import "rotation.js" as Rotation
+import "cropbox.js" as CropBox
 
 Rectangle {
     id: windowRoot
@@ -383,6 +384,7 @@ Rectangle {
             // Viewport Display Geometry Math Item
             Item {
                 id: viewport
+                objectName: "cropViewport"
                 anchors.fill: parent
                 visible: rawPreviewImage.status === Image.Ready && rawPreviewImage.implicitWidth > 0
 
@@ -586,7 +588,18 @@ Rectangle {
                         return null;
                     }
 
+                    // Ctrl + wheel zooms the crop box; the plain wheel scrolls the page
                     onWheel: (wheel) => {
+                        if (wheel.modifiers & Qt.ControlModifier) {
+                            wheel.accepted = true;
+                            if (!pressed && viewport.dispW > 0 && viewport.dispH > 0) {
+                                windowRoot.applyCrop(CropBox.zoomCrop(windowRoot.currentCrop(), wheel.angleDelta.y,
+                                                                (wheel.x - viewport.dispX) / viewport.dispW,
+                                                                (wheel.y - viewport.dispY) / viewport.dispH,
+                                                                viewport.dispW, viewport.dispH));
+                            }
+                            return;
+                        }
                         const f = getFlickable();
                         if (f) {
                             const dy = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y;
@@ -829,6 +842,17 @@ Rectangle {
         cfg_CropHeight = hn;
         cfg_CropX = newU;
         cfg_CropY = newV;
+    }
+
+    function currentCrop() {
+        return { x: cfg_CropX, y: cfg_CropY, width: cfg_CropWidth, height: cfg_CropHeight };
+    }
+
+    function applyCrop(crop) {
+        cfg_CropX = crop.x;
+        cfg_CropY = crop.y;
+        cfg_CropWidth = crop.width;
+        cfg_CropHeight = crop.height;
     }
 
     // Rotates the image by deltaDegrees (+90 clockwise, -90 anticlockwise). The crop box follows the
