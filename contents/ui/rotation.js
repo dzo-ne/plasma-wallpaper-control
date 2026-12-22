@@ -9,6 +9,11 @@
 
 .pragma library
 
+// Qt refuses to decode images above 256 MiB (4 bytes per pixel). Image.sourceSize values to retry with, in
+// order. One dimension at a time (0 = follow the aspect), for panoramas, landscape, portrait and nearly square images.
+const reducedDecodeSizes = [Qt.size(16000, 0), Qt.size(0, 16000), Qt.size(8000, 0), Qt.size(0, 8000),
+                            Qt.size(6000, 0), Qt.size(0, 6000)];
+
 // Normalizes any number of degrees to one of 0, 90, 180, 270 (clockwise).
 function normalizeRotation(rot) {
     const n = Math.round(Number(rot) / 90);
@@ -97,4 +102,28 @@ function rotateCrop(crop, deltaDegrees, imgW, imgH, targetAspect) {
     const left = Math.max(0, Math.min(size.width - newW, cx - newW / 2));
     const top = Math.max(0, Math.min(size.height - newH, cy - newH / 2));
     return { x: left / size.width, y: top / size.height, width: newW / size.width, height: newH / size.height };
+}
+
+// Source box (normalized, raw image) that fills an outW x outH pixel output: the crop itself when stretching,
+// otherwise its largest centred part with the output's aspect. A box within 2 pixels of the output size
+// snaps to whole pixels at a scale of exactly 1, so every image pixel is shown unchanged.
+function fitBox(rawCrop, imgW, imgH, outW, outH, stretch) {
+    if (!(imgW > 0 && imgH > 0 && outW > 0 && outH > 0)) {
+        return Qt.rect(0, 0, 1, 1);
+    }
+    let x = rawCrop.x * imgW, y = rawCrop.y * imgH, w = rawCrop.width * imgW, h = rawCrop.height * imgH;
+    if (!stretch) {
+        const scale = Math.min(w / outW, h / outH);
+        x += (w - outW * scale) / 2;
+        y += (h - outH * scale) / 2;
+        w = outW * scale;
+        h = outH * scale;
+    }
+    if (Math.abs(w - outW) < 2 && Math.abs(h - outH) < 2 && outW <= imgW && outH <= imgH) {
+        x = Math.max(0, Math.min(imgW - outW, Math.round(x + (w - outW) / 2)));
+        y = Math.max(0, Math.min(imgH - outH, Math.round(y + (h - outH) / 2)));
+        w = outW;
+        h = outH;
+    }
+    return Qt.rect(x / imgW, y / imgH, w / imgW, h / imgH);
 }

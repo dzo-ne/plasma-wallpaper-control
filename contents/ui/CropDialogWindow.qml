@@ -317,7 +317,16 @@ Rectangle {
                     visible: true
                     smooth: true
 
+                    property int decodeRetries: 0
+                    onSourceChanged: {
+                        decodeRetries = 0;
+                        sourceSize = undefined;
+                    }
                     onStatusChanged: {
+                        if (status === Image.Error && decodeRetries < Rotation.reducedDecodeSizes.length) {
+                            sourceSize = Rotation.reducedDecodeSizes[decodeRetries++]; // may be too large for Qt, see main.qml
+                            return;
+                        }
                         if (status === Image.Ready && implicitWidth > 0 && implicitHeight > 0) {
                             if (cfg_CropWidth <= 0.0 || cfg_CropHeight <= 0.0 || (cfg_CropWidth === 1.0 && cfg_CropHeight === 1.0 && cfg_CropX === 0.0 && cfg_CropY === 0.0)) {
                                 fitToScreenCrop(true);

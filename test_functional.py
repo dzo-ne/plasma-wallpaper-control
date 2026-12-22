@@ -37,6 +37,10 @@ QtObject {
     function toggle(flipH, flipV, rot, horizontally) { return JSON.stringify(Rot.toggleFlip(flipH, flipV, rot, horizontally)); }
     function size(iw, ih, rot) { return JSON.stringify(Rot.rotatedSize(iw, ih, rot)); }
     function rotate(crop, delta, iw, ih, aspect) { return JSON.stringify(Rot.rotateCrop(JSON.parse(crop), delta, iw, ih, aspect)); }
+    function box(crop, iw, ih, ow, oh, stretch) {
+        const b = Rot.fitBox(JSON.parse(crop), iw, ih, ow, oh, stretch);
+        return JSON.stringify([b.x * iw, b.y * ih, b.width * iw, b.height * ih]);
+    }
     function norm(rot) { return Rot.normalizeRotation(rot); }
 }
 """
@@ -69,6 +73,22 @@ def test_rotation_logic(engine):
     assert json.loads(probe.size(400, 200, 90)) == {"width": 200, "height": 400}
     assert json.loads(probe.size(400, 200, 180)) == {"width": 400, "height": 200}
     assert json.loads(probe.size(400, 200, 270)) == {"width": 200, "height": 400}
+
+    # fitBox: source pixels shown on an output of the given size
+    def box(c, *args):
+        return json.loads(probe.box(json.dumps(dict(zip(("x", "y", "width", "height"), c))), *args))
+    def near(a, b):
+        return all(abs(p - q) < 1e-6 for p, q in zip(a, b))
+    full = (0, 0, 1, 1)
+    assert near(box(full, 3840, 2160, 1920, 1080, False), (0, 0, 3840, 2160))
+    assert near(box(full, 3000, 3000, 1920, 1080, False), (0, 656.25, 3000, 1687.5))  # centred cover
+    assert near(box(full, 3000, 3000, 1920, 1080, True), (0, 0, 3000, 3000))
+    # within 2 pixels of the output size: whole pixels at scale 1
+    near_1to1 = (100.4 / 3840, 50.6 / 2160, 1921 / 3840, 1080.5 / 2160)
+    x, y, bw, bh = box(near_1to1, 3840, 2160, 1920, 1080, False)
+    assert near((bw, bh), (1920, 1080)) and near((x, y), (round(x), round(y))), (x, y, bw, bh)
+    assert os.path.isfile("contents/ui/lanczos.frag.qsb")
+    print("[✓] fitBox covers the output and snaps near-1:1 crops to whole pixels")
 
     crop = {"x": 0.1, "y": 0.2, "width": 0.5, "height": 0.3}
     # exact projection formulas

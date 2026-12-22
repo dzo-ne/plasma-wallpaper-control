@@ -5,7 +5,7 @@
 
 ## Layout
 - `contents/config/main.xml`: KConfigXT schema — single source of truth for persisted `cfg_*` wallpaper configuration properties.
-- `contents/ui/main.qml`: Desktop/lockscreen `WallpaperItem` renderer using `sourceClipRect` and an invisible `imageProbe` to avoid `implicitWidth`/`implicitHeight` binding loops.
+- `contents/ui/main.qml`: Desktop/lockscreen `WallpaperItem` renderer: an invisible full-size `imageProbe` scaled to device pixels by the Lanczos shader `lanczos.frag` (compiled to `lanczos.frag.qsb`; rebuild it after edits, see `docs/FRONTEND.md`), with a plain `Image` fallback for software rendering.
 - `contents/ui/config.qml`: Embedded Plasma Desktop Settings UI; shells out to `bin/set_wallpaper.py` via `Plasma5Support.DataSource`.
 - `contents/ui/CropDialogWindow.qml`: Standalone crop/apply window hosted by `bin/set_wallpaper.py --crop` (`QQuickView`) with the `wallpaperBridge` (`QObject`) context property.
 - `bin/set_wallpaper.py`: CLI orchestrator, standalone QML host, DBus script evaluator (`org.kde.plasmashell`), lockscreen writer (`kwriteconfig6`), and `pkexec` SDDM helper.

@@ -10,7 +10,7 @@ The frontend consists of three decoupled QML components:
 
 | Component | File Path | Context & Scope |
 | :--- | :--- | :--- |
-| **Wallpaper View** | `contents/ui/main.qml` | Desktop background rendering component instantiated by Plasma Shell. Uses `sourceClipRect` to display the cropped region on the desktop/lockscreen. |
+| **Wallpaper View** | `contents/ui/main.qml` | Desktop background rendering component instantiated by Plasma Shell. Scales the cropped region with a Lanczos shader and shows it on the desktop/lockscreen. |
 | **Desktop Settings UI** | `contents/ui/config.qml` | Embedded configuration page rendered within KDE's "Configure Desktop and Wallpaper..." dialog. Contains full settings including the Dolphin context menu toggle, color profile fix, fallback matte color, and aspect ratio selector. |
 | **Standalone Crop Dialog** | `contents/ui/CropDialogWindow.qml` | Standalone window launched from the Dolphin context menu (`--crop`) or CLI. Focused strictly on interactive cropping and immediate wallpaper application. |
 
@@ -53,9 +53,19 @@ To eliminate drift and ensure resolution independence across multi-monitor setup
 - `rotateCrop(crop, delta, imgW, imgH, targetAspect)`: what the rotate buttons use. 180° is exact. On a quarter turn the box keeps its aspect (the locked ratio, or the box's own pixel aspect in Free mode) and grows to the largest size that fits the rotated image, usually the full width. It is placed around the projected box centre and shifted minimally to stay inside the image. Rotating never calls `fitToScreenCrop`/`enforceCurrentAspectRatio` (those only run on image load or explicit user actions).
 - `flipCrop(crop, h, v)`: mirrors a box with its image.
 - `toggleFlip(flipH, flipV, rot, displayedHorizontally)`: what the flip buttons use. The stored flags mirror the raw file **before** rotation (like `Image.mirror`/`mirrorVertically`), so at 90/270 flipping the displayed image horizontally toggles `FlipVertical` and vice versa.
-- `cropToRaw(crop, rot, flipH, flipV)`: inverse rotation, then inverse flip, to raw-file space, used by `main.qml` to compute `sourceClipRect` from `imageProbe`'s raw size.
+- `cropToRaw(crop, rot, flipH, flipV)`: inverse rotation, then inverse flip, to raw-file space, used by `main.qml` to compute `rawCrop`.
 
-`main.qml` centers `wallpaperImage`, sets `rotation:` and swaps its width/height at 90/270 so `PreserveAspectCrop`/`Stretch` still fill the screen. Selecting a new image (desktop drag-drop, file/path input in `config.qml`, new image in the crop dialog) resets `Rotation` to 0 and both flips to false; opening settings with an existing image never writes `cfg_*`.
+### Scaling Quality
+`imageProbe` decodes the whole image at full size. `scaledImage` (`ShaderEffect`, `lanczos.frag`) resamples the crop from it to exact device pixels with a Lanczos-3 filter, including rotation and flips. Its layer caches the result, so the filter runs only when the image, crop or size changes.
+- `fitBox()` computes the source box. A crop within 2 pixels of the screen size snaps to whole pixels at scale 1, so it is shown pixel-exact.
+- Without a GPU (Qt Quick software renderer) or if the shader fails, `fallbackImage` is used: Qt scales while decoding (`decodeSize`). Keep `mipmap: false` there; mipmaps visibly blur at non power-of-two scales.
+- Qt refuses to decode images above 256 MiB. `imageProbe` and the preview images then retry with `reducedDecodeSizes`. This works for JPEG; an oversized PNG stays blank, as in Plasma's own wallpaper.
+- After editing `lanczos.frag`, rebuild the compiled shader and commit both files (`qsb-qt6` comes with the Qt 6 Shader Tools):
+  ```bash
+  cd contents/ui && qsb-qt6 --glsl "300 es,150" --hlsl 50 --msl 12 -o lanczos.frag.qsb lanczos.frag
+  ```
+
+`fallbackImage` is centered, sets `rotation:` and swaps its width/height at 90/270 so `PreserveAspectCrop`/`Stretch` still fill the screen. Selecting a new image (desktop drag-drop, file/path input in `config.qml`, new image in the crop dialog) resets `Rotation` to 0 and both flips to false; opening settings with an existing image never writes `cfg_*`.
 
 ## 3. Zero-Flicker Dual-Layer Image Preview
 

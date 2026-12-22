@@ -46,8 +46,37 @@ WallpaperItem {
         }
     }
 
-    // Invisible probe Image item to asynchronously detect the original unclipped pixel dimensions.
-    // This avoids binding loops since setting sourceClipRect on the main Image mutates its implicitWidth/Height.
+    // Image rotation in degrees clockwise (0, 90, 180, 270)
+    readonly property int imageRotation: Rotation.normalizeRotation(root.configuration?.Rotation ?? 0)
+    readonly property bool quarterTurn: imageRotation === 90 || imageRotation === 270
+    // Mirroring of the raw image, applied before the rotation
+    readonly property bool flipHorizontal: root.configuration?.FlipHorizontal ?? false
+    readonly property bool flipVertical: root.configuration?.FlipVertical ?? false
+    // 1 = PreserveAspectCrop (default, prevents distortion), 2 = Stretch
+    readonly property bool stretch: root.configuration?.FillMode === 2
+
+    // Normalized crop mapped onto the raw (unrotated, unflipped) source image
+    readonly property rect rawCrop: {
+        const rawCropX = root.configuration?.CropX ?? 0.0;
+        const rawCropY = root.configuration?.CropY ?? 0.0;
+        const rawCropW = root.configuration?.CropWidth ?? 1.0;
+        const rawCropH = root.configuration?.CropHeight ?? 1.0;
+
+        // Clamp normalized parameters (relative to the rotated image) to [0, 1]
+        const u = Math.max(0.0, Math.min(1.0, rawCropX));
+        const v = Math.max(0.0, Math.min(1.0, rawCropY));
+        const wn = Math.max(0.001, Math.min(1.0 - u, rawCropW));
+        const hn = Math.max(0.001, Math.min(1.0 - v, rawCropH));
+
+        const raw = Rotation.cropToRaw({ x: u, y: v, width: wn, height: hn }, imageRotation, flipHorizontal, flipVertical);
+        return Qt.rect(raw.x, raw.y, raw.width, raw.height);
+    }
+
+    // The Lanczos shader needs a GPU. The software renderer (or a failed shader) uses fallbackImage.
+    readonly property bool useShader: GraphicsInfo.api !== GraphicsInfo.Software && scaledImage.status !== ShaderEffect.Error
+
+    // Invisible Image holding the whole image at full size: the source of scaledImage, and the way to know
+    // the original pixel dimensions. (Setting sourceClipRect on an Image mutates its implicitWidth/Height.)
     Image {
         id: imageProbe
         source: root.configuration?.Image ? root.configuration.Image : ""
@@ -55,71 +84,96 @@ WallpaperItem {
         asynchronous: true
         cache: true
 
+        property int decodeRetries: 0
+        onSourceChanged: {
+            decodeRetries = 0;
+            sourceSize = undefined;
+        }
         onStatusChanged: {
-            if (status === Image.Ready) {
-                root.loading = false;
-            } else if (status === Image.Error) {
+            if (status === Image.Error && decodeRetries < Rotation.reducedDecodeSizes.length) {
+                sourceSize = Rotation.reducedDecodeSizes[decodeRetries++]; // may be too large for Qt
+            } else if (status === Image.Ready || status === Image.Error) {
                 root.loading = false;
             }
         }
     }
 
-    // High-performance Desktop Wallpaper Renderer
-    Image {
-        id: wallpaperImage
+    // Wallpaper renderer: scales the crop to exact device pixels with a Lanczos filter. The layer caches the
+    // result, so the filter runs only when the image, crop or size changes, not on every frame.
+    ShaderEffect {
+        id: scaledImage
+        anchors.fill: parent
 
-        // Image rotation in degrees clockwise (0, 90, 180, 270)
-        readonly property int imageRotation: Rotation.normalizeRotation(root.configuration?.Rotation ?? 0)
-        readonly property bool quarterTurn: imageRotation === 90 || imageRotation === 270
+        // Uniforms of lanczos.frag
+        readonly property var src: imageProbe
+        readonly property real turn: root.imageRotation / 90
+        readonly property point flip: Qt.point(root.flipHorizontal ? 1 : 0, root.flipVertical ? 1 : 0)
+        readonly property size outSize: Qt.size(Math.max(1, Math.round(width * Screen.devicePixelRatio)),
+                                                Math.max(1, Math.round(height * Screen.devicePixelRatio)))
+        readonly property rect box: Rotation.fitBox(root.rawCrop, imageProbe.implicitWidth, imageProbe.implicitHeight,
+                                                    root.quarterTurn ? outSize.height : outSize.width,
+                                                    root.quarterTurn ? outSize.width : outSize.height,
+                                                    root.stretch)
+        fragmentShader: "lanczos.frag.qsb"
+
+        layer.enabled: visible
+        layer.smooth: false
+        layer.textureSize: outSize
+
+        visible: root.useShader && imageProbe.status === Image.Ready && width > 0 && height > 0
+
+        // Smooth fade-in transition when switching wallpapers
+        opacity: visible ? 1.0 : 0.0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Kirigami.Units.longDuration
+                easing.type: Easing.InOutQuad
+            }
+        }
+    }
+
+    // Fallback without a GPU: Qt scales the image while decoding it
+    Image {
+        id: fallbackImage
 
         // Centered and rotated around its center. At 90/270 degrees width and height are swapped
         // so the rotated item still covers the whole screen.
         anchors.centerIn: parent
-        width: quarterTurn ? parent.height : parent.width
-        height: quarterTurn ? parent.width : parent.height
-        rotation: imageRotation
+        width: root.quarterTurn ? parent.height : parent.width
+        height: root.quarterTurn ? parent.width : parent.height
+        rotation: root.imageRotation
         // Mirroring happens inside the item, so before the rotation above
-        mirror: root.configuration?.FlipHorizontal ?? false
-        mirrorVertically: root.configuration?.FlipVertical ?? false
-        source: imageProbe.source
+        mirror: root.flipHorizontal
+        mirrorVertically: root.flipVertical
+        // Wait for the decode size, so the image is not decoded at full size first
+        source: (!root.useShader && decodeSize.width > 0) ? imageProbe.source : ""
         asynchronous: true
         cache: true
         smooth: true
-        mipmap: true
+        // No mipmaps: they blur the image at non power-of-two scales. decodeSize does the downscaling.
+        mipmap: false
 
-        // 1 = PreserveAspectCrop (default, prevents distortion), 2 = Stretch
-        fillMode: (root.configuration?.FillMode === 2) ? Image.Stretch : Image.PreserveAspectCrop
+        fillMode: root.stretch ? Image.Stretch : Image.PreserveAspectCrop
 
-        // Compute pixel crop coordinates in raw source image space
-        sourceClipRect: {
-            if (imageProbe.status === Image.Ready && imageProbe.implicitWidth > 0 && imageProbe.implicitHeight > 0) {
-                const origW = imageProbe.implicitWidth;
-                const origH = imageProbe.implicitHeight;
-
-                const rawCropX = (root.configuration?.CropX !== undefined) ? root.configuration.CropX : 0.0;
-                const rawCropY = (root.configuration?.CropY !== undefined) ? root.configuration.CropY : 0.0;
-                const rawCropW = (root.configuration?.CropWidth !== undefined) ? root.configuration.CropWidth : 1.0;
-                const rawCropH = (root.configuration?.CropHeight !== undefined) ? root.configuration.CropHeight : 1.0;
-
-                // Clamp normalized parameters (relative to the rotated image) to [0, 1]
-                const u = Math.max(0.0, Math.min(1.0, rawCropX));
-                const v = Math.max(0.0, Math.min(1.0, rawCropY));
-                const wn = Math.max(0.001, Math.min(1.0 - u, rawCropW));
-                const hn = Math.max(0.001, Math.min(1.0 - v, rawCropH));
-
-                // Map the rotated-space crop back onto the raw (unrotated, unflipped) source image
-                const raw = Rotation.cropToRaw({ x: u, y: v, width: wn, height: hn }, wallpaperImage.imageRotation, mirror, mirrorVertically);
-
-                // Scale normalized values to natural image pixel dimensions
-                const px = Math.round(raw.x * origW);
-                const py = Math.round(raw.y * origH);
-                const pw = Math.round(raw.width * origW);
-                const ph = Math.round(raw.height * origH);
-
-                return Qt.rect(px, py, pw, ph);
+        // Size to decode the whole image at so that the crop covers the item in device pixels.
+        // Never larger than the original. Empty until the probe and the item have a size.
+        readonly property size decodeSize: {
+            const origW = imageProbe.implicitWidth;
+            const origH = imageProbe.implicitHeight;
+            if (imageProbe.status !== Image.Ready || !(origW > 0 && origH > 0 && width > 0 && height > 0)) {
+                return Qt.size(0, 0);
             }
-            return Qt.rect(0, 0, 0, 0);
+            const scale = Math.min(1.0, Math.max(width * Screen.devicePixelRatio / (root.rawCrop.width * origW),
+                                                 height * Screen.devicePixelRatio / (root.rawCrop.height * origH)));
+            return Qt.size(Math.max(1, Math.round(origW * scale)), Math.max(1, Math.round(origH * scale)));
         }
+        sourceSize: decodeSize
+
+        // Pixel crop coordinates, relative to the decoded (scaled) image
+        sourceClipRect: Qt.rect(Math.round(root.rawCrop.x * decodeSize.width),
+                                Math.round(root.rawCrop.y * decodeSize.height),
+                                Math.round(root.rawCrop.width * decodeSize.width),
+                                Math.round(root.rawCrop.height * decodeSize.height))
 
         // Smooth fade-in transition when switching wallpapers
         opacity: (status === Image.Ready && imageProbe.status === Image.Ready) ? 1.0 : 0.0
