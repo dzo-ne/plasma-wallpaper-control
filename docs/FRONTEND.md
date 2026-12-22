@@ -60,9 +60,9 @@ To eliminate drift and ensure resolution independence across multi-monitor setup
 - `fitBox()` computes the source box. A crop within 2 pixels of the screen size snaps to whole pixels at scale 1, so it is shown pixel-exact.
 - Without a GPU (Qt Quick software renderer) or if the shader fails, `fallbackImage` is used: Qt scales while decoding (`decodeSize`). Keep `mipmap: false` there; mipmaps visibly blur at non power-of-two scales.
 - Qt refuses to decode images above 256 MiB. `imageProbe` and the preview images then retry with `reducedDecodeSizes`. This works for JPEG; an oversized PNG stays blank, as in Plasma's own wallpaper.
-- After editing `lanczos.frag`, rebuild the compiled shader and commit both files (`qsb-qt6` comes with the Qt 6 Shader Tools):
+- After editing `lanczos.frag`, rebuild the compiled shader and commit both files (`qsb-qt6` comes with the Qt 6 Shader Tools). Keep `--qsbversion 65`: older Qt 6 releases may reject the newest file format and use the fallback:
   ```bash
-  cd contents/ui && qsb-qt6 --glsl "300 es,150" --hlsl 50 --msl 12 -o lanczos.frag.qsb lanczos.frag
+  cd contents/ui && qsb-qt6 --qsbversion 65 --glsl "300 es,150" --hlsl 50 --msl 12 -o lanczos.frag.qsb lanczos.frag
   ```
 
 `fallbackImage` is centered, sets `rotation:` and swaps its width/height at 90/270 so `PreserveAspectCrop`/`Stretch` still fill the screen. Selecting a new image (desktop drag-drop, file/path input in `config.qml`, new image in the crop dialog) resets `Rotation` to 0 and both flips to false; opening settings with an existing image never writes `cfg_*`.
