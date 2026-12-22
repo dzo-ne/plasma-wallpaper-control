@@ -57,7 +57,9 @@ To eliminate drift and ensure resolution independence across multi-monitor setup
 - `cropToRaw(crop, rot, flipH, flipV)`: inverse rotation, then inverse flip, to raw-file space, used by `main.qml` to compute `rawCrop`.
 
 ### Scaling Quality
-`imageProbe` decodes the whole image at full size. `scaledImage` (`ShaderEffect`, `lanczos.frag`) resamples the crop from it to exact device pixels with a Lanczos-3 filter, including rotation and flips. Its layer caches the result, so the filter runs only when the image, crop or size changes.
+`imageProbe` decodes the whole image at full size. `scaledImage` (`ShaderEffect`, `lanczos.frag`) resamples the crop from it to exact device pixels with a Lanczos-3 filter, including rotation and flips. `wallpaperView` (`ShaderEffectSource`) shows and caches the result, so the filter runs only when the image, crop or size changes.
+
+**Releasing the image:** one second after the last change, `wallpaperView` draws a final update, and only its `scheduledUpdateCompleted` signal sets `imageReleased`, which unloads `imageProbe`. Never release on a timer alone: a hidden window draws nothing, so the wallpaper would stay blank. `pictureKey` holds everything that affects the picture; add any new setting to it, or the change will not show. A change, another window, or a lost scene graph calls `redraw()`, which loads the image again while the last picture stays visible.
 - `fitBox()` computes the source box. A crop within 2 pixels of the screen size snaps to whole pixels at scale 1, so it is shown pixel-exact.
 - Without a GPU (Qt Quick software renderer) or if the shader fails, `fallbackImage` is used: Qt scales while decoding (`decodeSize`). Keep `mipmap: false` there; mipmaps visibly blur at non power-of-two scales.
 - Qt refuses to decode images above 256 MiB. `imageProbe` and the preview images then retry with `reducedDecodeSizes`. This works for JPEG; an oversized PNG stays blank, as in Plasma's own wallpaper.

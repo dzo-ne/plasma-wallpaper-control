@@ -21,9 +21,9 @@ The biggest gains are with large JPEGs. At 2× and 4× the difference is hard to
 
 ## Trade-offs
 
-- The full image stays in video memory: about 32 MB for a 4K image and 133 MB for an 8K one.
+- The full image is loaded while the wallpaper is drawn: about 32 MB of video memory for a 4K image and 133 MB for an 8K one. It is released about a second later, and only a screen-sized picture stays. Some graphics drivers keep the freed memory reserved for reuse.
 - Without a GPU, the plugin scales while loading instead, much like Plasma's default.
-- The filter result is cached, so there is no constant GPU load. It runs again only when the image, crop, rotation, flip or screen size changes.
+- The filter result is cached, so there is no constant GPU load. The image is loaded and filtered again only when the image, crop, rotation, flip or screen size changes.
 
 ## Method
 

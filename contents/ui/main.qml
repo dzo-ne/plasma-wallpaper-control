@@ -75,11 +75,49 @@ WallpaperItem {
     // The Lanczos shader needs a GPU. The software renderer (or a failed shader) uses fallbackImage.
     readonly property bool useShader: GraphicsInfo.api !== GraphicsInfo.Software && scaledImage.status !== ShaderEffect.Error
 
+    // The full image is only needed while drawing. Once wallpaperView holds the finished picture, the image is
+    // released to free its memory, and loaded again when something that affects the picture changes.
+    property bool imageReleased: false
+    property bool hasPicture: false
+    readonly property string pictureKey: JSON.stringify([root.configuration?.Image ?? "", rawCrop.x, rawCrop.y, rawCrop.width,
+        rawCrop.height, imageRotation, flipHorizontal, flipVertical, stretch, scaledImage.outSize.width, scaledImage.outSize.height])
+    onPictureKeyChanged: redraw()
+
+    function redraw() {
+        releaseTimer.stop();
+        wallpaperView.capturing = false;
+        imageReleased = false;
+        if (imageProbe.status === Image.Ready) {
+            releaseTimer.start();
+        }
+    }
+
+    // Waits for changes to settle (Apply writes several settings, resizing sends many sizes)
+    Timer {
+        id: releaseTimer
+        interval: 1000
+        onTriggered: {
+            if (root.useShader && imageProbe.status === Image.Ready && wallpaperView.visible) {
+                wallpaperView.capturing = true;
+                wallpaperView.scheduleUpdate();
+            }
+        }
+    }
+
+    // The finished picture lives on the GPU only: draw it again if the GPU state is lost or the window changes
+    Connections {
+        target: root.Window.window
+        function onSceneGraphInvalidated() {
+            root.redraw();
+        }
+    }
+    Window.onWindowChanged: redraw()
+
     // Invisible Image holding the whole image at full size: the source of scaledImage, and the way to know
     // the original pixel dimensions. (Setting sourceClipRect on an Image mutates its implicitWidth/Height.)
     Image {
         id: imageProbe
-        source: root.configuration?.Image ? root.configuration.Image : ""
+        source: (root.configuration?.Image && !root.imageReleased) ? root.configuration.Image : ""
         visible: false
         asynchronous: true
         cache: true
@@ -93,13 +131,16 @@ WallpaperItem {
             if (status === Image.Error && decodeRetries < Rotation.reducedDecodeSizes.length) {
                 sourceSize = Rotation.reducedDecodeSizes[decodeRetries++]; // may be too large for Qt
             } else if (status === Image.Ready || status === Image.Error) {
+                root.hasPicture = status === Image.Ready;
                 root.loading = false;
+                releaseTimer.restart();
+            } else if (status === Image.Null && !root.imageReleased) {
+                root.hasPicture = false; // no image is set
             }
         }
     }
 
-    // Wallpaper renderer: scales the crop to exact device pixels with a Lanczos filter. The layer caches the
-    // result, so the filter runs only when the image, crop or size changes, not on every frame.
+    // Scales the crop to exact device pixels with a Lanczos filter. Shown through wallpaperView.
     ShaderEffect {
         id: scaledImage
         anchors.fill: parent
@@ -116,11 +157,29 @@ WallpaperItem {
                                                     root.stretch)
         fragmentShader: "lanczos.frag.qsb"
 
-        layer.enabled: visible
-        layer.smooth: false
-        layer.textureSize: outSize
+        visible: false
+    }
 
-        visible: root.useShader && imageProbe.status === Image.Ready && width > 0 && height > 0
+    // Wallpaper renderer: caches the scaled picture, so the filter runs only when the image, crop or size changes,
+    // not on every frame. Keeps showing the last picture while the image is released or being loaded.
+    ShaderEffectSource {
+        id: wallpaperView
+        anchors.fill: parent
+        sourceItem: scaledImage
+        textureSize: scaledImage.outSize
+        smooth: false
+        live: imageProbe.status === Image.Ready
+
+        // Set while waiting for the final update. Never release the image before the GPU has drawn it.
+        property bool capturing: false
+        onScheduledUpdateCompleted: {
+            if (capturing && imageProbe.status === Image.Ready) {
+                capturing = false;
+                root.imageReleased = true;
+            }
+        }
+
+        visible: root.useShader && root.hasPicture && width > 0 && height > 0
 
         // Smooth fade-in transition when switching wallpapers
         opacity: visible ? 1.0 : 0.0

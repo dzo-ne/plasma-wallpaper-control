@@ -110,6 +110,11 @@ def render(plugin, image, output, width, height, work):
             print("Qt Quick is using software rendering; this benchmark needs a GPU.", file=sys.stderr)
             app.exit(1)
             return
+        if view.rootObject().property("imageReleased") is False:  # test the picture that stays, not the first one
+            if state["tries"] > 60:
+                print(f"Timed out: the image was never released for {image}", file=sys.stderr)
+                app.exit(1)
+            return
         shot = view.grabWindow()
         samples = {shot.pixel(x, y) for x in range(5, width, width // 20) for y in range(5, height, height // 20)}
         if len(samples) > 1 and shot == state["last"]:
