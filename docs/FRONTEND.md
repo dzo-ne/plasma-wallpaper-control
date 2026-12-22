@@ -145,8 +145,14 @@ In the KDE Plasma Wallpaper Settings dialog (`config.qml`), the interactive crop
 - **Window-Proportional Canvas Height:** Rather than locking to a fixed height, `canvasHeight` dynamically scales to **75% of `Window.window.height`** for standard landscape images, scaling up to **85% of `Window.window.height`** for portrait/tall images (with a minimum height floor of `Kirigami.Units.gridUnit * 26` ≈ 468px). When maximized or resized, wide images expand with the window without being constrained by an artificially short canvas.
 - **Full Vertical Expansion:** `canvasFrame` sets `Layout.fillHeight: true` and `Layout.minimumHeight: root.canvasHeight` so it utilizes all remaining vertical space in tall windows.
 - **Native Page Scrolling:** Plasma's `SimpleKCM` (`Kirigami.ScrollablePage`) automatically manages vertical scrolling when form controls and the canvas exceed the viewport height.
-- **Scroll-Trapping Prevention:** The canvas background wheel handler evaluates `wheel.modifiers & Qt.ControlModifier`:
-  - **Normal Wheel:** `wheel.accepted = false` passes through to allow Kirigami to scroll the settings page naturally.
-  - **Ctrl + Wheel:** `wheel.accepted = true` zooms the crop box in and out centered at the cursor position.
+- **Scroll-Trapping Prevention:** `masterInteractionArea` evaluates `wheel.modifiers & Qt.ControlModifier`:
+  - **Normal Wheel:** scrolls the surrounding page's flickable, or passes through (`wheel.accepted = false`) when there is none.
+  - **Ctrl + Wheel:** zooms the crop box around the cursor position (`CropBox.zoomCrop()`).
+
+### Crop Box Interaction
+`contents/ui/cropbox.js` (`.pragma library`) holds the interaction logic shared by `config.qml` and `CropDialogWindow.qml`:
+- `zoneAt()` finds what is under the mouse: four corners, four whole edges, or the inside, which moves the box. Corners win over edges, and the areas reach at most a quarter into the box so a small box can still be moved.
+- `resizeCrop()` always works from the geometry at the start of the drag. With a locked ratio, an edge grows the two perpendicular sides evenly, and a corner follows the mouse along the box's diagonal.
+- Holding `Ctrl` resizes around the center. It is read on every mouse move, so it can be pressed or released mid-drag. Growing stops where the first side meets the image border.
 
 

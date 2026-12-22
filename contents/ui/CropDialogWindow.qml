@@ -465,10 +465,15 @@ Rectangle {
                     Rectangle { x: parent.width / 3.0; y: 0; width: 1; height: parent.height; color: Qt.rgba(1, 1, 1, 0.3) }
                     Rectangle { x: (parent.width * 2.0) / 3.0; y: 0; width: 1; height: parent.height; color: Qt.rgba(1, 1, 1, 0.3) }
 
-                    CornerHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.top }
-                    CornerHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.top }
-                    CornerHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.bottom }
-                    CornerHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.bottom }
+                    // Corner handles, and edge handles where the side is long enough for them
+                    CropHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.top }
+                    CropHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.top }
+                    CropHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.bottom }
+                    CropHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.bottom }
+                    CropHandle { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: parent.top; visible: parent.width > width * 4 }
+                    CropHandle { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: parent.bottom; visible: parent.width > width * 4 }
+                    CropHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.verticalCenter; visible: parent.height > height * 4 }
+                    CropHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.verticalCenter; visible: parent.height > height * 4 }
                 }
 
                 // Master Interaction MouseArea
@@ -478,7 +483,8 @@ Rectangle {
                     hoverEnabled: true
                     preventStealing: true
 
-                    readonly property real hitRadius: Kirigami.Units.gridUnit * 1.5
+                    readonly property real cornerReach: Kirigami.Units.gridUnit * 1.5
+                    readonly property real edgeReach: Kirigami.Units.gridUnit * 0.75
 
                     property string activeMode: "NONE"
                     property real startMouseX: 0
@@ -489,38 +495,12 @@ Rectangle {
                     property real startCropH: 0
 
                     function detectZone(mx, my) {
-                        const bx = viewport.boxX;
-                        const by = viewport.boxY;
-                        const bw = viewport.boxW;
-                        const bh = viewport.boxH;
-                        const hr2 = hitRadius * hitRadius;
-
-                        if ((mx - bx) * (mx - bx) + (my - by) * (my - by) <= hr2) return "TL";
-                        if ((mx - (bx + bw)) * (mx - (bx + bw)) + (my - by) * (my - by) <= hr2) return "TR";
-                        if ((mx - bx) * (mx - bx) + (my - (by + bh)) * (my - (by + bh)) <= hr2) return "BL";
-                        if ((mx - (bx + bw)) * (mx - (bx + bw)) + (my - (by + bh)) * (my - (by + bh)) <= hr2) return "BR";
-
-                        if (mx >= bx && mx <= bx + bw && my >= by && my <= by + bh) return "DRAG";
-                        return "NONE";
+                        return CropBox.zoneAt(mx, my, viewport.boxX, viewport.boxY, viewport.boxW, viewport.boxH,
+                                              cornerReach, edgeReach);
                     }
 
                     function updateCursor(zone) {
-                        switch (zone) {
-                            case "TL":
-                            case "BR":
-                                cursorShape = Qt.SizeFDiagCursor;
-                                break;
-                            case "TR":
-                            case "BL":
-                                cursorShape = Qt.SizeBDiagCursor;
-                                break;
-                            case "DRAG":
-                                cursorShape = Qt.SizeAllCursor;
-                                break;
-                            default:
-                                cursorShape = Qt.ArrowCursor;
-                                break;
-                        }
+                        cursorShape = CropBox.cursorFor(zone);
                     }
 
                     onPositionChanged: (mouse) => {
@@ -540,8 +520,12 @@ Rectangle {
                             const deltaNormY = deltaY / viewport.dispH;
                             cfg_CropX = Math.max(0.0, Math.min(1.0 - startCropW, startCropX + deltaNormX));
                             cfg_CropY = Math.max(0.0, Math.min(1.0 - startCropH, startCropY + deltaNormY));
-                        } else if (activeMode === "TL" || activeMode === "TR" || activeMode === "BL" || activeMode === "BR") {
-                            resizeCorner(activeMode, deltaX, deltaY, startCropX, startCropY, startCropW, startCropH);
+                        } else if (activeMode !== "NONE") {
+                            // Holding Ctrl resizes around the centre; it can be pressed or released mid-drag
+                            const start = { x: startCropX, y: startCropY, width: startCropW, height: startCropH };
+                            windowRoot.applyCrop(CropBox.resizeCrop(start, activeMode, deltaX, deltaY, windowRoot.targetAspect,
+                                                            (mouse.modifiers & Qt.ControlModifier) !== 0,
+                                                            viewport.dispW, viewport.dispH));
                         }
                     }
 
@@ -687,8 +671,13 @@ Rectangle {
                     const cropPixW = Math.round(cfg_CropWidth * origW);
                     const cropPixH = Math.round(cfg_CropHeight * origH);
                     const aspectStr = (cropPixW / Math.max(1, cropPixH)).toFixed(2);
-                    return `Original: ${origW}×${origH} | Crop: ${cropPixW}×${cropPixH} (${aspectStr}:1)`;
+                    return `Original: ${origW}×${origH} | Crop: ${cropPixW}×${cropPixH} (${aspectStr}:1) | Hold Ctrl to resize from the center`;
                 }
+                // On narrow windows the end of the text gives way, not the buttons
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: Math.ceil(implicitWidth)
+                elide: Text.ElideRight
                 font: Kirigami.Theme.smallFont ? Kirigami.Theme.smallFont : Qt.font({ pointSize: 9 })
                 color: Kirigami.Theme.disabledTextColor ? Kirigami.Theme.disabledTextColor : "#888888"
             }
@@ -791,9 +780,9 @@ Rectangle {
     }
 
     // -------------------------------------------------------------
-    // Corner Handle Component
+    // Crop Handle Component
     // -------------------------------------------------------------
-    component CornerHandle : Rectangle {
+    component CropHandle : Rectangle {
         id: handle
         width: Kirigami.Units.gridUnit * 0.9
         height: Kirigami.Units.gridUnit * 0.9
@@ -915,102 +904,5 @@ Rectangle {
         cfg_CropHeight = hn;
         cfg_CropX = Math.max(0.0, Math.min(1.0 - wn, cfg_CropX));
         cfg_CropY = Math.max(0.0, Math.min(1.0 - hn, cfg_CropY));
-    }
-
-    function resizeCorner(corner, deltaDispX, deltaDispY, startU, startV, startW, startH) {
-        if (viewport.dispW <= 0 || viewport.dispH <= 0) return;
-
-        const dispX = viewport.dispX;
-        const dispY = viewport.dispY;
-        const dispW = viewport.dispW;
-        const dispH = viewport.dispH;
-
-        const curBoxX = dispX + startU * dispW;
-        const curBoxY = dispY + startV * dispH;
-        const curBoxW = startW * dispW;
-        const curBoxH = startH * dispH;
-
-        const minW = 24;
-        const ratio = targetAspect;
-
-        let newW = curBoxW;
-        let newH = curBoxH;
-        let newX = curBoxX;
-        let newY = curBoxY;
-
-        if (corner === 'BR') {
-            const maxW = dispX + dispW - curBoxX;
-            const maxH = dispY + dispH - curBoxY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW + deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH + deltaDispY));
-            }
-        } else if (corner === 'BL') {
-            const anchorX = curBoxX + curBoxW;
-            const maxW = anchorX - dispX;
-            const maxH = dispY + dispH - curBoxY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW - deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH + deltaDispY));
-            }
-            newX = anchorX - newW;
-        } else if (corner === 'TR') {
-            const anchorY = curBoxY + curBoxH;
-            const maxW = dispX + dispW - curBoxX;
-            const maxH = anchorY - dispY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW + deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH - deltaDispY));
-            }
-            newY = anchorY - newH;
-        } else if (corner === 'TL') {
-            const anchorX = curBoxX + curBoxW;
-            const anchorY = curBoxY + curBoxH;
-            const maxW = anchorX - dispX;
-            const maxH = anchorY - dispY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW - deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH - deltaDispY));
-            }
-            newX = anchorX - newW;
-            newY = anchorY - newH;
-        }
-
-        newW = Math.max(minW, newW);
-        newH = Math.max(minW, newH);
-
-        const newNormW = newW / dispW;
-        const newNormH = newH / dispH;
-        const newNormX = (newX - dispX) / dispW;
-        const newNormY = (newY - dispY) / dispH;
-
-        cfg_CropWidth = Math.max(0.01, Math.min(1.0, newNormW));
-        cfg_CropHeight = Math.max(0.01, Math.min(1.0, newNormH));
-        cfg_CropX = Math.max(0.0, Math.min(1.0 - cfg_CropWidth, newNormX));
-        cfg_CropY = Math.max(0.0, Math.min(1.0 - cfg_CropHeight, newNormY));
     }
 }

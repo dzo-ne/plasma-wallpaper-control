@@ -671,28 +671,20 @@ ColumnLayout {
                         color: Qt.rgba(1, 1, 1, 0.3)
                     }
 
-                    // Visual Corner Handles
-                    CornerHandle {
-                        anchors.horizontalCenter: parent.left
-                        anchors.verticalCenter: parent.top
-                    }
-                    CornerHandle {
-                        anchors.horizontalCenter: parent.right
-                        anchors.verticalCenter: parent.top
-                    }
-                    CornerHandle {
-                        anchors.horizontalCenter: parent.left
-                        anchors.verticalCenter: parent.bottom
-                    }
-                    CornerHandle {
-                        anchors.horizontalCenter: parent.right
-                        anchors.verticalCenter: parent.bottom
-                    }
+                    // Corner handles, and edge handles where the side is long enough for them
+                    CropHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.top }
+                    CropHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.top }
+                    CropHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.bottom }
+                    CropHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.bottom }
+                    CropHandle { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: parent.top; visible: parent.width > width * 4 }
+                    CropHandle { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: parent.bottom; visible: parent.width > width * 4 }
+                    CropHandle { anchors.horizontalCenter: parent.left; anchors.verticalCenter: parent.verticalCenter; visible: parent.height > height * 4 }
+                    CropHandle { anchors.horizontalCenter: parent.right; anchors.verticalCenter: parent.verticalCenter; visible: parent.height > height * 4 }
                 }
 
                 // ---------------------------------------------------------
                 // Master Interaction MouseArea
-                // Handles all hover cursors, panning, and 4-corner resizing
+                // Handles all hover cursors, panning, and resizing from corners and edges
                 // with preventStealing: true to block Kirigami scroll-stealing
                 // ---------------------------------------------------------
                 MouseArea {
@@ -701,9 +693,10 @@ ColumnLayout {
                     hoverEnabled: true
                     preventStealing: true
 
-                    readonly property real hitRadius: Kirigami.Units.gridUnit * 1.5
+                    readonly property real cornerReach: Kirigami.Units.gridUnit * 1.5
+                    readonly property real edgeReach: Kirigami.Units.gridUnit * 0.75
 
-                    property string activeMode: "NONE" // NONE, DRAG, TL, TR, BL, BR
+                    property string activeMode: "NONE" // a zone from CropBox.zoneAt()
                     property real startMouseX: 0
                     property real startMouseY: 0
                     property real startCropX: 0
@@ -712,41 +705,12 @@ ColumnLayout {
                     property real startCropH: 0
 
                     function detectZone(mx, my) {
-                        const bx = viewport.boxX;
-                        const by = viewport.boxY;
-                        const bw = viewport.boxW;
-                        const bh = viewport.boxH;
-                        const hr2 = hitRadius * hitRadius;
-
-                        // Check 4 Corner Hit Circles
-                        if ((mx - bx) * (mx - bx) + (my - by) * (my - by) <= hr2) return "TL";
-                        if ((mx - (bx + bw)) * (mx - (bx + bw)) + (my - by) * (my - by) <= hr2) return "TR";
-                        if ((mx - bx) * (mx - bx) + (my - (by + bh)) * (my - (by + bh)) <= hr2) return "BL";
-                        if ((mx - (bx + bw)) * (mx - (bx + bw)) + (my - (by + bh)) * (my - (by + bh)) <= hr2) return "BR";
-
-                        // Check inside crop box
-                        if (mx >= bx && mx <= bx + bw && my >= by && my <= by + bh) return "DRAG";
-
-                        return "NONE";
+                        return CropBox.zoneAt(mx, my, viewport.boxX, viewport.boxY, viewport.boxW, viewport.boxH,
+                                              cornerReach, edgeReach);
                     }
 
                     function updateCursor(zone) {
-                        switch (zone) {
-                            case "TL":
-                            case "BR":
-                                cursorShape = Qt.SizeFDiagCursor;
-                                break;
-                            case "TR":
-                            case "BL":
-                                cursorShape = Qt.SizeBDiagCursor;
-                                break;
-                            case "DRAG":
-                                cursorShape = Qt.SizeAllCursor;
-                                break;
-                            default:
-                                cursorShape = Qt.ArrowCursor;
-                                break;
-                        }
+                        cursorShape = CropBox.cursorFor(zone);
                     }
 
                     onPositionChanged: (mouse) => {
@@ -766,8 +730,12 @@ ColumnLayout {
                             const deltaNormY = deltaY / viewport.dispH;
                             cfg_CropX = Math.max(0.0, Math.min(1.0 - startCropW, startCropX + deltaNormX));
                             cfg_CropY = Math.max(0.0, Math.min(1.0 - startCropH, startCropY + deltaNormY));
-                        } else if (activeMode === "TL" || activeMode === "TR" || activeMode === "BL" || activeMode === "BR") {
-                            resizeCorner(activeMode, deltaX, deltaY, startCropX, startCropY, startCropW, startCropH);
+                        } else if (activeMode !== "NONE") {
+                            // Holding Ctrl resizes around the centre; it can be pressed or released mid-drag
+                            const start = { x: startCropX, y: startCropY, width: startCropW, height: startCropH };
+                            root.applyCrop(CropBox.resizeCrop(start, activeMode, deltaX, deltaY, root.targetAspect,
+                                                            (mouse.modifiers & Qt.ControlModifier) !== 0,
+                                                            viewport.dispW, viewport.dispH));
                         }
                     }
 
@@ -842,9 +810,9 @@ ColumnLayout {
         }
 
     // -------------------------------------------------------------
-    // Corner Handle Component
+    // Crop Handle Component
     // -------------------------------------------------------------
-    component CornerHandle : Rectangle {
+    component CropHandle : Rectangle {
         id: handle
         width: Kirigami.Units.gridUnit * 0.9
         height: Kirigami.Units.gridUnit * 0.9
@@ -879,9 +847,9 @@ ColumnLayout {
 
                 return (typeof i18nd !== "undefined")
                     ? i18nd("plasma_wallpaper_org.kde.cropwallpaper",
-                        "Original: %1×%2 | Crop: %3×%4 (%5:1) | Screen: %6×%7",
+                        "Original: %1×%2 | Crop: %3×%4 (%5:1) | Screen: %6×%7 | Hold Ctrl to resize from the center",
                         origW, origH, cropPixW, cropPixH, aspectStr, Screen.width, Screen.height)
-                    : `Original: ${origW}×${origH} | Crop: ${cropPixW}×${cropPixH} (${aspectStr}:1) | Screen: ${Screen.width}×${Screen.height}`;
+                    : `Original: ${origW}×${origH} | Crop: ${cropPixW}×${cropPixH} (${aspectStr}:1) | Screen: ${Screen.width}×${Screen.height} | Hold Ctrl to resize from the center`;
             }
             font: Kirigami.Theme.smallFont ? Kirigami.Theme.smallFont : Qt.font({ pointSize: 9 })
             color: Kirigami.Theme.disabledTextColor ? Kirigami.Theme.disabledTextColor : "#888888"
@@ -1145,100 +1113,5 @@ ColumnLayout {
         // Keep within bounds
         cfg_CropX = Math.max(0.0, Math.min(1.0 - wn, cfg_CropX));
         cfg_CropY = Math.max(0.0, Math.min(1.0 - hn, cfg_CropY));
-    }
-
-    // Interactive corner resizing logic with stable baseline geometry
-    function resizeCorner(corner, deltaDispX, deltaDispY, startU, startV, startW, startH) {
-        if (viewport.dispW <= 0 || viewport.dispH <= 0) return;
-
-        const dispX = viewport.dispX;
-        const dispY = viewport.dispY;
-        const dispW = viewport.dispW;
-        const dispH = viewport.dispH;
-
-        const curBoxX = dispX + startU * dispW;
-        const curBoxY = dispY + startV * dispH;
-        const curBoxW = startW * dispW;
-        const curBoxH = startH * dispH;
-
-        const minW = 24;
-        const ratio = targetAspect; // display aspect ratio equals screen aspect ratio
-
-        let newX = curBoxX;
-        let newY = curBoxY;
-        let newW = curBoxW;
-        let newH = curBoxH;
-
-        if (corner === 'BR') {
-            // Anchor is Top-Left (curBoxX, curBoxY)
-            const maxW = dispX + dispW - curBoxX;
-            const maxH = dispY + dispH - curBoxY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW + deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH + deltaDispY));
-            }
-        } else if (corner === 'BL') {
-            // Anchor is Top-Right (curBoxX + curBoxW, curBoxY)
-            const anchorX = curBoxX + curBoxW;
-            const maxW = anchorX - dispX;
-            const maxH = dispY + dispH - curBoxY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW - deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH + deltaDispY));
-            }
-            newX = anchorX - newW;
-        } else if (corner === 'TR') {
-            // Anchor is Bottom-Left (curBoxX, curBoxY + curBoxH)
-            const anchorY = curBoxY + curBoxH;
-            const maxW = dispX + dispW - curBoxX;
-            const maxH = anchorY - dispY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW + deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH - deltaDispY));
-            }
-            newY = anchorY - newH;
-        } else if (corner === 'TL') {
-            // Anchor is Bottom-Right (curBoxX + curBoxW, curBoxY + curBoxH)
-            const anchorX = curBoxX + curBoxW;
-            const anchorY = curBoxY + curBoxH;
-            const maxW = anchorX - dispX;
-            const maxH = anchorY - dispY;
-            newW = Math.max(minW, Math.min(maxW, curBoxW - deltaDispX));
-            if (ratio > 0.0) {
-                newH = newW / ratio;
-                if (newH > maxH) {
-                    newH = maxH;
-                    newW = newH * ratio;
-                }
-            } else {
-                newH = Math.max(minW, Math.min(maxH, curBoxH - deltaDispY));
-            }
-            newX = anchorX - newW;
-            newY = anchorY - newH;
-        }
-
-        // Convert back to normalized coordinates
-        cfg_CropX = Math.max(0.0, Math.min(1.0, (newX - dispX) / dispW));
-        cfg_CropY = Math.max(0.0, Math.min(1.0, (newY - dispY) / dispH));
-        cfg_CropWidth = Math.max(0.01, Math.min(1.0 - cfg_CropX, newW / dispW));
-        cfg_CropHeight = Math.max(0.01, Math.min(1.0 - cfg_CropY, newH / dispH));
     }
 }

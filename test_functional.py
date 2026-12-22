@@ -376,6 +376,80 @@ def test_wheel_zoom(engine):
         win.close()
         print(f"[✓] {qml}: Ctrl + wheel zooms around the mouse, the plain wheel does not")
 
+def test_resize(engine):
+    from PyQt6.QtCore import QObject, QPoint, QPointF, Qt
+    print("\n--- Running crop box resize tests ---")
+    ctrl, none = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.NoModifier
+    zones = {"TL": (0, 0), "T": (.5, 0), "TR": (1, 0), "R": (1, .5), "BR": (1, 1), "B": (.5, 1), "BL": (0, 1), "L": (0, .5)}
+    start = (0.3, 0.3, 0.4, 0.4)  # centred, 16:9 in a 16:9 image
+    for qml in ("config.qml", "CropDialogWindow.qml"):
+        win, page = load_crop_window(engine, qml, start, 1)
+        view = page.findChild(QObject, "cropViewport")
+
+        def drag(zone, dx, dy, modifiers, crop=start, mode=1):
+            """Drags a zone by a fraction of the displayed image with real mouse events."""
+            page.setProperty("cfg_AspectRatioMode", mode)
+            QTest.qWait(5)
+            for k, v in zip(("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight"), crop):
+                page.setProperty(k, v)
+            a = crop_point(page, *zones[zone]).toPoint()
+            b = a + QPoint(round(dx * view.property("dispW")), round(dy * view.property("dispH")))
+            QTest.mousePress(win, Qt.MouseButton.LeftButton, modifiers[0], a)
+            for m in modifiers:
+                move(win, b, m)
+            QTest.mouseRelease(win, Qt.MouseButton.LeftButton, modifiers[-1], b)
+            return get_crop(page)
+
+        def move(win, pos, modifiers):
+            from PyQt6.QtGui import QMouseEvent
+            from PyQt6.QtCore import QEvent
+            p = QPointF(pos)
+            QApplication.sendEvent(win, QMouseEvent(QEvent.Type.MouseMove, p, p, Qt.MouseButton.NoButton,
+                                                    Qt.MouseButton.LeftButton, modifiers))
+
+        def near(got, want, what, tol=0.003):
+            assert all(abs(g - w) < tol for g, w in zip(got, want)), f"{qml} {what}: got {got}, expected {want}"
+
+        for zone, (fx, fy) in zones.items():
+            sx, sy = round(fx * 2 - 1), round(fy * 2 - 1)
+            for mods in ([none], [ctrl]):
+                k = 2 if mods[0] == ctrl else 1
+                # Free: only the dragged sides move, or with Ctrl also the opposite ones
+                w, h = 0.4 + 0.1 * k * abs(sx), 0.4 + 0.1 * k * abs(sy)
+                x = 0.5 - w / 2 if k == 2 or sx == 0 else (0.3 if sx > 0 else 0.7 - w)
+                y = 0.5 - h / 2 if k == 2 or sy == 0 else (0.3 if sy > 0 else 0.7 - h)
+                near(drag(zone, 0.1 * sx, 0.1 * sy, mods), (x, y, w, h), f"free {zone} ctrl={k == 2}")
+                # Locked: both dimensions grow; an edge keeps the box centred along that edge
+                s = 0.4 + 0.1 * k
+                x = 0.5 - s / 2 if k == 2 or sx == 0 else (0.3 if sx > 0 else 0.7 - s)
+                y = 0.5 - s / 2 if k == 2 or sy == 0 else (0.3 if sy > 0 else 0.7 - s)
+                near(drag(zone, 0.1 * sx, 0.1 * sy, mods, mode=2), (x, y, s, s), f"locked {zone} ctrl={k == 2}")
+
+        # Ctrl can be pressed or released during a drag
+        near(drag("R", 0.1, 0, [none, ctrl]), (0.2, 0.3, 0.6, 0.4), "Ctrl pressed mid-drag")
+        near(drag("R", 0.1, 0, [ctrl, none]), (0.3, 0.3, 0.5, 0.4), "Ctrl released mid-drag")
+        # A locked corner follows vertical movement too
+        assert drag("BR", 0, 0.1, [none], mode=2)[2] > 0.41, f"{qml}: locked corner ignored vertical movement"
+        # Growing stops where the first side meets the image border, without moving the centre
+        off = (0.1, 0.3, 0.4, 0.4)
+        near(drag("R", 0.45, 0, [ctrl], off), (0, 0.3, 0.6, 0.4), "Ctrl at the border")
+        near(drag("R", 0.45, 0, [ctrl], off, 2), (0, 0.2, 0.6, 0.6), "locked Ctrl at the border")
+        # Shrinking to the minimum keeps the locked ratio and the box inside the image
+        for zone, (fx, fy) in zones.items():
+            for mods in ([none], [ctrl]):
+                x, y, w, h = drag(zone, 0.6 * (1 - 2 * fx), 0.6 * (1 - 2 * fy), mods, mode=2)
+                assert w > 0 and abs(w - h) < 1e-9, f"{qml}: minimum {zone} lost the ratio: {w}, {h}"
+                assert x >= 0 and y >= 0 and x + w <= 1 + 1e-9 and y + h <= 1 + 1e-9
+        # The whole edge can be dragged, not just its handle; the middle still moves the box
+        zones["R2"] = (1, 0.3)
+        near(drag("R2", 0.1, 0, [none]), (0.3, 0.3, 0.5, 0.4), "edge away from its handle")
+        zones["M"] = (0.5, 0.5)
+        near(drag("M", 0.1, 0.1, [none]), (0.4, 0.4, 0.4, 0.4), "move")
+        near(drag("M", 0.1, 0.1, [none], (0.45, 0.45, 0.04, 0.04)), (0.55, 0.55, 0.04, 0.04), "move a small box")
+        del zones["R2"], zones["M"]
+        win.close()
+        print(f"[✓] {qml}: eight handles, locked ratio, Ctrl from the centre, borders and minimum size")
+
 def test_dialog_login_checkbox(engine):
     from PyQt6.QtCore import QObject, pyqtProperty
     from PyQt6.QtQml import QQmlContext
@@ -552,6 +626,7 @@ def test_config_logic():
     test_dialog_rotation(engine)
     test_dialog_login_checkbox(engine)
     test_wheel_zoom(engine)
+    test_resize(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True
