@@ -8,7 +8,7 @@
 - `contents/ui/main.qml`: Desktop/lockscreen `WallpaperItem` renderer: an invisible full-size `imageProbe` scaled to device pixels by the Lanczos shader `lanczos.frag` (compiled to `lanczos.frag.qsb`; rebuild it after edits, see `docs/FRONTEND.md`), with a plain `Image` fallback for software rendering.
 - `contents/ui/config.qml`: Embedded Plasma Desktop Settings UI; shells out to `bin/set_wallpaper.py` via `Plasma5Support.DataSource`.
 - `contents/ui/CropDialogWindow.qml`: Standalone crop/apply window hosted by `bin/set_wallpaper.py --crop` (`QQuickView`) with the `wallpaperBridge` (`QObject`) context property.
-- `bin/set_wallpaper.py`: CLI orchestrator, standalone QML host, DBus script evaluator (`org.kde.plasmashell`), lockscreen writer (`kwriteconfig6`), and `pkexec` SDDM helper.
+- `bin/set_wallpaper.py`: CLI orchestrator, standalone QML host, DBus script evaluator (`org.kde.plasmashell`), lockscreen writer (`kwriteconfig6`), and `pkexec` login screen helpers (SDDM and Plasma Login).
 - `bin/color_manager.py`: ICC profile inspection (`detect_color_profile`) and single-image session cache sRGB converter (`~/.cache/plasma-crop-wallpaper/converted/`).
 - `servicemenus/plasma_crop_wallpaper.desktop`: Dolphin context menu template (`@SET_WALLPAPER_BIN@` substituted on install).
 

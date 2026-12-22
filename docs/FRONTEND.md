@@ -107,7 +107,7 @@ To prevent horizontal clipping and ensure all action controls remain accessible 
 
 1. **Top Controls Bar Layout:**
    - **Streamlined Design:** The inner `"Wallpaper Control"` heading is omitted from the toolbar to avoid duplicating the window title bar and to eliminate horizontal crowding.
-   - **Visual Hierarchy:** The Aspect Ratio dropdown is positioned on the left (`Layout.alignment: Qt.AlignLeft`), followed by an expanding spacer, with positioning actions (`Fit Screen`, `Center`, `Reset`) cleanly grouped on the right.
+   - **Visual Hierarchy:** The **Crop** group is on the left (aspect ratio dropdown, `Fit Screen`, `Center`, `Reset`), followed by an expanding spacer, with the **Rotate / flip** buttons, which change the image itself, on the right. In `config.qml` the two groups are separate form rows.
 2. **Dedicated Color Warning Row:**
    - The wide-gamut / Display P3 warning label uses `wrapMode: Text.WordWrap` and `Layout.fillWidth: true`.
    - Placed in its own dedicated row to prevent displacing canvas elements or action controls.

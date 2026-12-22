@@ -22,7 +22,7 @@ plasma-wallpaper-control/
 ### 1. Detection and Profile Parsing
 Wide-gamut wallpapers (such as Display P3, Adobe RGB, ProPhoto RGB, DCI-P3) appear desaturated in Qt 6 / Plasma without color space conversion.
 - `detect_color_profile(image_path)` extracts embedded ICC profile metadata using Pillow (`PIL.ImageCms`).
-- Distinguishes between standard sRGB and wide-gamut profiles (matching primaries, transfer function, or profile description).
+- Distinguishes between standard sRGB and other profiles by the profile's description.
 
 ### 2. Canonical Profile Naming
 - **Problem:** Raw embedded ICC descriptions often contain lengthy technical strings (e.g. `SMPTE RP 431-2-2007 DCI (P3)` or `Display P3 v4`).
@@ -33,9 +33,9 @@ Wide-gamut wallpapers (such as Display P3, Adobe RGB, ProPhoto RGB, DCI-P3) appe
   - Matches `2020` or `rec2020` $\rightarrow$ **`Rec. 2020`**
 
 ### 3. On-Demand LittleCMS Conversion
-When `convert_to_srgb(image_path)` is invoked:
-- Uses `ImageCms.buildTransform()` to perform perceptual-intent color conversion from the input ICC profile to standard sRGB.
-- Saves the output as a losslessly compressed PNG with stripped/normalized metadata in the local cache.
+When `ensure_srgb_image(image_path)` is invoked on an image with a non-sRGB profile:
+- Uses `ImageCms.profileToProfile()` to perform perceptual-intent color conversion from the input ICC profile to standard sRGB.
+- Saves the output as a losslessly compressed PNG in the local cache. The original path and profile name are stored in PNG text chunks and a JSON sidecar.
 
 ---
 
@@ -45,7 +45,7 @@ When `convert_to_srgb(image_path)` is invoked:
 - **Problem:** Storing multi-image converted caches consumes unnecessary disk space over time.
 - **Design Decision:** Enforce a **single-image session cache** policy:
   - Converted images are stored under `~/.cache/plasma-crop-wallpaper/converted/`.
-  - When a new image is selected and converted, previous cached sRGB conversions for other wallpapers are pruned from disk.
+  - When a new image is selected and converted, previous cached sRGB conversions are pruned from disk, except those in use as the current desktop or lockscreen wallpaper.
   - Conserves storage while maintaining instantaneous switching during the current cropping session.
 
 ---
@@ -120,8 +120,8 @@ When SDDM is selected as a target, `set_wallpaper.py` uses Pillow to first apply
 ### 3. Active Theme Detection (`get_active_sddm_theme`)
 The backend parses system configuration files in priority order to identify the current active theme:
 1. `/etc/sddm.conf.d/kde_settings.conf`
-2. `/etc/sddm.conf.d/*.conf`
-3. `/etc/sddm.conf`
+2. `/etc/sddm.conf`
+3. `/etc/sddm.conf.d/*.conf`
 4. `/usr/lib/sddm/sddm.conf.d/default.conf`
 5. Fallback: `breeze` or first available folder under `/usr/share/sddm/themes/`.
 
@@ -177,10 +177,11 @@ Earlier versions (v1.1.0) disabled KDE's built-in `wallpaperfileitemaction` in `
 | `--crop` | Launches the interactive standalone crop dialog (`CropDialogWindow.qml`). |
 | `--target [desktop\|lockscreen\|login\|sddm\|both\|all]` | Target surface(s) to apply wallpaper to (default: `desktop`). `login` is the login screen of whichever backend is detected; `sddm` is an alias. |
 | `--targets [TARGET ...]` | Space-separated list of multiple destinations (e.g. `--targets desktop login`). |
-| `--get-info` | Returns JSON metadata with detected dimensions, color profile name, and wide-gamut status. |
+| `--get-info` | Returns JSON metadata: color profile name, whether it is non-sRGB or already converted, and the original path and URL. |
 | `--convert-image` | Converts wide-gamut image to cached sRGB PNG and prints cached URL. |
 | `--enable-context-menu` | Installs the Dolphin service menu and performs legacy self-healing. |
 | `--disable-context-menu` | Removes the Dolphin service menu and ensures default action is enabled. |
+| `--toggle-context-menu` | Enables the Dolphin service menu if it is disabled, and disables it otherwise. |
 | `--status-context-menu` | Outputs whether the service menu file currently exists. |
 | `--heal` | Performs one-time self-healing of legacy `kservicemenurc` configuration. |
 | `--internal-sddm-apply` / `--internal-plasmalogin-apply` | Internal privileged root helpers invoked via `pkexec`. |
