@@ -1,0 +1,32 @@
+# Image Quality Compared with Plasma's Default Wallpaper
+
+An image larger than the screen has to be scaled down, and the method decides how much fine detail survives.
+
+- **Plasma's default wallpaper** lets Qt shrink the image while loading it. This is fast and light on memory, but the result depends on the format and size. JPEGs suffer most, because Qt uses a JPEG decoding shortcut.
+- **Wallpaper Control** loads the full image and scales the selected crop once, on the GPU, to the screen's exact pixels with a Lanczos-3 filter.
+
+## Results
+
+Fine detail kept on a 1920×1080 screen. 100% is ideal; well above 100% means jagged edges.
+
+| Image size vs. screen | Plasma default, JPEG | Plasma default, PNG | Wallpaper Control, JPEG and PNG |
+|---|---|---|---|
+| 1.33× (2560×1440) | 105% | 88% | **100%** |
+| 1.5× (2880×1620) | 77% | 92% | **100%** |
+| 2× (3840×2160) | 99% | 99% | **100%** |
+| 3× (5760×3240) | 76% | 96% | **100%** |
+| 4× (7680×4320) | 95% | 95% | **100%** |
+
+The biggest gains are with large JPEGs. At 2× and 4× the difference is hard to see. A crop within 2 pixels of the screen's resolution is shown pixel-exact, without any scaling.
+
+## Trade-offs
+
+- The full image stays in video memory: about 32 MB for a 4K image and 133 MB for an 8K one.
+- Without a GPU, the plugin scales while loading instead, much like Plasma's default.
+- The filter result is cached, so there is no constant GPU load. It runs again only when the image, crop, rotation, flip or screen size changes.
+
+## Method
+
+Measured with Wallpaper Control 1.3.0 on Plasma 6.8 and Qt 6.12, using generated images with noise, thin lines and text. Both wallpapers were rendered on the GPU and captured. "Detail" is the strength of pixel-to-pixel differences compared with a floating-point Lanczos downscale made in Pillow. That is the same type of filter this plugin uses, so 100% means the filter is applied accurately, not that no other method could look better.
+
+See [Scaling Quality](FRONTEND.md#scaling-quality) for the implementation.

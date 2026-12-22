@@ -1,6 +1,8 @@
 # Wallpaper Control for KDE Plasma 6
 
-A standalone wallpaper plugin and management utility for KDE Plasma 6 that provides interactive image selection, panning, zooming, precision aspect-ratio cropping, and multi-surface synchronization.
+A wallpaper plugin for KDE Plasma 6 with the controls the default one doesn't have: crop, rotate and flip any image, then apply it to your desktop, lock screen and login screen from one window.
+
+Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail than Plasma's default wallpaper at most sizes ([comparison](docs/IMAGE_QUALITY.md)). Your original files are never modified.
 
 <img width="1378" height="1038" alt="image" src="https://github.com/user-attachments/assets/facd7d28-4876-4a1e-89a1-387c4d820c04" />
 
@@ -71,6 +73,7 @@ To remove the wallpaper package and the Dolphin context menu:
 ## Technical Documentation
 
 For in-depth architectural specifications and implementation details:
+- **[Image Quality Comparison](docs/IMAGE_QUALITY.md)**: Measurements against Plasma's default wallpaper, trade-offs, and method.
 - **[Frontend Architecture & Design Decisions](docs/FRONTEND.md)**: QtQuick/QML UI layer, coordinate geometry math, zero-flicker preview, and layout constraints.
 - **[Backend Architecture & Design Decisions](docs/BACKEND.md)**: Python CLI bridge, DBus evaluation, LittleCMS color management, and session cache lifecycle.
 
