@@ -6,15 +6,12 @@ A standalone wallpaper plugin and management utility for KDE Plasma 6 that provi
 
 ## Features
 
-- **Interactive Cropping and Panning**: Crop box with corner handles, rule-of-thirds grid, drag-to-pan, and `Ctrl + Wheel` zoom.
-- **High-Quality Scaling**: Images are scaled once on the GPU to the screen's exact pixels with a Lanczos filter, keeping more fine detail than Plasma's default wallpaper at most sizes. Crops that match the screen's resolution are shown pixel-exact.
-- **Rotation & Flip**: Rotate the image in 90° steps or flip it horizontally/vertically; both apply to the desktop, lockscreen, and login screen.
-- **Screen & Custom Aspect Ratios**: Constrain crops to active display screen proportions (e.g. 16:9, 16:10, 21:9, 4:3, 1:1, 9:16) or freeform dimensions.
-- **Seamless Dolphin Integration**: Integrates directly into Dolphin with a top-level "Set as Wallpaper…" context menu action to open the interactive crop & pan selector.
-- **Desktop, Lockscreen & Login Screen Support**: Apply cropped wallpapers directly to the active desktop, lockscreen, login screen (SDDM or Plasma Login Manager), or all three simultaneously.
-- **Privilege-Aware Elevation**: Uses PolicyKit (`pkexec`) to securely export and configure login screen wallpapers without running the whole app as root.
-- **Color Profile Awareness**: Automatic detection and on-demand sRGB conversion for wide-gamut images (Display P3, Adobe RGB, Rec. 2020) to prevent desaturated rendering.
-- **High-DPI & Multi-Monitor Support**: Resolution-independent normalized coordinate model ensures consistent wallpaper scaling across different display setups and rotations.
+- **Crop**: Drag and zoom the crop box (`Ctrl + Wheel`), with presets for your screen and common aspect ratios, or freeform.
+- **Rotate & Flip**: Turn the image in 90° steps, or flip it horizontally or vertically.
+- **High Image Quality**: Keeps more fine detail than Plasma's default wallpaper at most sizes, including on high-DPI and multi-monitor setups.
+- **Desktop, Lock Screen & Login Screen**: Apply to any of them, or all at once. Supports SDDM and Plasma Login Manager.
+- **Dolphin Integration**: Right-click any image and choose "Set as Wallpaper…".
+- **Accurate Colors**: Detects wide-gamut images (Display P3, Adobe RGB, Rec. 2020) and can convert them to sRGB so they don't look washed out.
 
 ## Requirements
 
