@@ -147,7 +147,7 @@ In the KDE Plasma Wallpaper Settings dialog (`config.qml`), the interactive crop
 - **Full Vertical Expansion:** `canvasFrame` sets `Layout.fillHeight: true` and `Layout.minimumHeight: root.canvasHeight` so it utilizes all remaining vertical space in tall windows.
 - **Native Page Scrolling:** Plasma's `SimpleKCM` (`Kirigami.ScrollablePage`) automatically manages vertical scrolling when form controls and the canvas exceed the viewport height.
 - **Scroll-Trapping Prevention:** `masterInteractionArea` evaluates `wheel.modifiers & Qt.ControlModifier`:
-  - **Normal Wheel:** scrolls the surrounding page's flickable, or passes through (`wheel.accepted = false`) when there is none.
+  - **Normal Wheel:** always passes through (`wheel.accepted = false`). Never scroll the page from here: Kirigami applies the user's scroll settings and handles Wayland's small pixel deltas, so doing it by hand makes the canvas scroll at a different speed.
   - **Ctrl + Wheel:** zooms the crop box around the cursor position (`CropBox.zoomCrop()`).
 
 ### Crop Box Interaction

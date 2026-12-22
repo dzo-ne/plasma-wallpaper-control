@@ -780,26 +780,7 @@ ColumnLayout {
                         cursorShape = Qt.ArrowCursor;
                     }
 
-                    property var cachedFlickable: null
-
-                    function getFlickable() {
-                        if (cachedFlickable) return cachedFlickable;
-                        let p = masterInteractionArea.parent;
-                        while (p) {
-                            if (p.flickableItem) {
-                                cachedFlickable = p.flickableItem;
-                                return cachedFlickable;
-                            }
-                            if (p.contentY !== undefined && p.contentHeight !== undefined) {
-                                cachedFlickable = p;
-                                return cachedFlickable;
-                            }
-                            p = p.parent;
-                        }
-                        return null;
-                    }
-
-                    // Ctrl + wheel zooms the crop box; the plain wheel scrolls the page
+                    // Ctrl + wheel zooms the crop box. The plain wheel is left to the page, so it scrolls at the same speed everywhere
                     onWheel: (wheel) => {
                         if (wheel.modifiers & Qt.ControlModifier) {
                             wheel.accepted = true;
@@ -811,16 +792,7 @@ ColumnLayout {
                             }
                             return;
                         }
-                        const f = getFlickable();
-                        if (f) {
-                            const dy = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y;
-                            const step = wheel.pixelDelta.y !== 0 ? dy : (dy / 120.0) * (Kirigami.Units.gridUnit * 3);
-                            const maxY = Math.max(0, f.contentHeight - f.height);
-                            f.contentY = Math.max(0, Math.min(maxY, f.contentY - step));
-                            wheel.accepted = true;
-                        } else {
-                            wheel.accepted = false;
-                        }
+                        wheel.accepted = false;
                     }
                 }
             }

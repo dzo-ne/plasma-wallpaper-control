@@ -359,7 +359,16 @@ def test_wheel_zoom(engine):
             QApplication.sendEvent(win, QWheelEvent(p, p, QPoint(), QPoint(0, delta), Qt.MouseButton.NoButton, modifier,
                                                     Qt.ScrollPhase.NoScrollPhase, False))
         ctrl, plain = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.NoModifier
+        # The page around the canvas scrolls itself; doing it from the canvas made it scroll at another speed
+        scroller = QQmlComponent(engine)
+        scroller.setData(b"import QtQuick; Item { property real contentY: 500; property real contentHeight: 5000 }", QUrl())
+        holder = scroller.create()
+        holder.setParentItem(win.contentItem())
+        page.setParentItem(holder)
+        QTest.qWait(50)
         wheel(120, plain)
+        assert holder.property("contentY") == 500, f"{qml}: the canvas scrolled the page by itself"
+        page.setParentItem(win.contentItem())
         assert get_crop(page) == [0.2, 0.2, 0.5, 0.5], f"{qml}: the plain wheel changed the crop"
         wheel(120, ctrl)
         x, y, w, h = get_crop(page)
