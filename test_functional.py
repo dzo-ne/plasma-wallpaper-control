@@ -348,17 +348,12 @@ def crop_point(page, fx, fy):
     p = QPointF(view.property("boxX") + fx * view.property("boxW"), view.property("boxY") + fy * view.property("boxH"))
     return view.mapToScene(p)
 
-def test_wheel_zoom(engine):
+def test_wheel(engine):
     from PyQt6.QtCore import QPoint, Qt
     from PyQt6.QtGui import QWheelEvent
-    print("\n--- Running Ctrl + wheel tests ---")
+    print("\n--- Running canvas wheel tests ---")
     for qml in ("config.qml", "CropDialogWindow.qml"):
         win, page = load_crop_window(engine, qml, (0.2, 0.2, 0.5, 0.5), 1)
-        def wheel(delta, modifier, fx=0.25, fy=0.75):
-            p = crop_point(page, fx, fy)
-            QApplication.sendEvent(win, QWheelEvent(p, p, QPoint(), QPoint(0, delta), Qt.MouseButton.NoButton, modifier,
-                                                    Qt.ScrollPhase.NoScrollPhase, False))
-        ctrl, plain = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.NoModifier
         # The page around the canvas scrolls itself; doing it from the canvas made it scroll at another speed
         scroller = QQmlComponent(engine)
         scroller.setData(b"import QtQuick; Item { property real contentY: 500; property real contentHeight: 5000 }", QUrl())
@@ -366,24 +361,17 @@ def test_wheel_zoom(engine):
         holder.setParentItem(win.contentItem())
         page.setParentItem(holder)
         QTest.qWait(50)
-        wheel(120, plain)
-        assert holder.property("contentY") == 500, f"{qml}: the canvas scrolled the page by itself"
+        for modifier in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ControlModifier):
+            p = crop_point(page, 0.25, 0.75)
+            event = QWheelEvent(p, p, QPoint(), QPoint(0, 120), Qt.MouseButton.NoButton, modifier,
+                                Qt.ScrollPhase.NoScrollPhase, False)
+            QApplication.sendEvent(win, event)
+            assert not event.isAccepted(), f"{qml}: the canvas kept a wheel event from the page"
+            assert get_crop(page) == [0.2, 0.2, 0.5, 0.5], f"{qml}: the wheel changed the crop"
+            assert holder.property("contentY") == 500, f"{qml}: the canvas scrolled the page by itself"
         page.setParentItem(win.contentItem())
-        assert get_crop(page) == [0.2, 0.2, 0.5, 0.5], f"{qml}: the plain wheel changed the crop"
-        wheel(120, ctrl)
-        x, y, w, h = get_crop(page)
-        assert abs(w - 0.47) < 1e-6 and abs(h - 0.47) < 1e-6, (qml, get_crop(page))
-        # The point under the mouse stays at the same place in the box
-        assert abs(x + 0.25 * w - 0.325) < 1e-3 and abs(y + 0.75 * h - 0.575) < 1e-3, (qml, get_crop(page))
-        for _ in range(40):
-            wheel(-120, ctrl)
-        assert all(abs(a - b) < 1e-9 for a, b in zip(get_crop(page), (0, 0, 1, 1))), (qml, get_crop(page))
-        for _ in range(200):
-            wheel(120, ctrl)
-        x, y, w, h = get_crop(page)
-        assert 0 < w == h and x >= 0 and y >= 0 and x + w <= 1 and y + h <= 1, (qml, get_crop(page))
         win.close()
-        print(f"[✓] {qml}: Ctrl + wheel zooms around the mouse, the plain wheel does not")
+        print(f"[✓] {qml}: the canvas leaves the mouse wheel to the page")
 
 def test_resize(engine):
     from PyQt6.QtCore import QObject, QPoint, QPointF, Qt
@@ -668,7 +656,7 @@ def test_config_logic():
     test_rotation_logic(engine)
     test_dialog_rotation(engine)
     test_dialog_login_checkbox(engine)
-    test_wheel_zoom(engine)
+    test_wheel(engine)
     test_resize(engine)
     test_reset_image(engine)
 

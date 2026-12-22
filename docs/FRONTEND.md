@@ -146,9 +146,7 @@ In the KDE Plasma Wallpaper Settings dialog (`config.qml`), the interactive crop
 - **Window-Proportional Canvas Height:** Rather than locking to a fixed height, `canvasHeight` dynamically scales to **75% of `Window.window.height`** for standard landscape images, scaling up to **85% of `Window.window.height`** for portrait/tall images (with a minimum height floor of `Kirigami.Units.gridUnit * 26` ≈ 468px). When maximized or resized, wide images expand with the window without being constrained by an artificially short canvas.
 - **Full Vertical Expansion:** `canvasFrame` sets `Layout.fillHeight: true` and `Layout.minimumHeight: root.canvasHeight` so it utilizes all remaining vertical space in tall windows.
 - **Native Page Scrolling:** Plasma's `SimpleKCM` (`Kirigami.ScrollablePage`) automatically manages vertical scrolling when form controls and the canvas exceed the viewport height.
-- **Scroll-Trapping Prevention:** `masterInteractionArea` evaluates `wheel.modifiers & Qt.ControlModifier`:
-  - **Normal Wheel:** always passes through (`wheel.accepted = false`). Never scroll the page from here: Kirigami applies the user's scroll settings and handles Wayland's small pixel deltas, so doing it by hand makes the canvas scroll at a different speed.
-  - **Ctrl + Wheel:** zooms the crop box around the cursor position (`CropBox.zoomCrop()`).
+- **Scroll-Trapping Prevention:** `masterInteractionArea` has no wheel handler, so wheel events reach the page. Never scroll the page from the canvas: Kirigami applies the user's scroll settings and handles Wayland's small pixel deltas, so doing it by hand makes the canvas scroll at a different speed.
 
 ### Crop Box Interaction
 `contents/ui/cropbox.js` (`.pragma library`) holds the interaction logic shared by `config.qml` and `CropDialogWindow.qml`:

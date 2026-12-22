@@ -780,20 +780,7 @@ ColumnLayout {
                         cursorShape = Qt.ArrowCursor;
                     }
 
-                    // Ctrl + wheel zooms the crop box. The plain wheel is left to the page, so it scrolls at the same speed everywhere
-                    onWheel: (wheel) => {
-                        if (wheel.modifiers & Qt.ControlModifier) {
-                            wheel.accepted = true;
-                            if (!pressed && viewport.dispW > 0 && viewport.dispH > 0) {
-                                root.applyCrop(CropBox.zoomCrop(root.currentCrop(), wheel.angleDelta.y,
-                                                                (wheel.x - viewport.dispX) / viewport.dispW,
-                                                                (wheel.y - viewport.dispY) / viewport.dispH,
-                                                                viewport.dispW, viewport.dispH));
-                            }
-                            return;
-                        }
-                        wheel.accepted = false;
-                    }
+                    // No wheel handler on purpose: the page scrolls at its own speed over the canvas too
                 }
             }
         }

@@ -8,7 +8,7 @@
             }
         ],
         "Category": "Image",
-        "Description": "Interactive wallpaper management and precision framing with aspect-ratio cropping, pan, zoom, and multi-surface synchronization",
+        "Description": "Interactive wallpaper management and precision framing with aspect-ratio cropping, pan, and multi-surface synchronization",
         "Icon": "transform-crop",
         "Id": "org.kde.plasma.cropwallpaper",
         "License": "GPL-3.0-or-later",
