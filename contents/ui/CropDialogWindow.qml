@@ -30,8 +30,10 @@ Rectangle {
 
     onCfg_ImageChanged: {
         if (cfg_Image.length > 0 && cfg_Image !== rawImagePath && cfg_Image !== srgbImagePath) {
-            // A newly chosen image starts unrotated (sRGB/raw swaps of the same image are excluded above)
+            // A newly chosen image starts unrotated and unflipped (sRGB/raw swaps of the same image are excluded above)
             cfg_Rotation = 0;
+            cfg_FlipHorizontal = false;
+            cfg_FlipVertical = false;
             if (isConvertedImage) {
                 useSrgbFix = true;
                 srgbImagePath = cfg_Image;
@@ -118,6 +120,9 @@ Rectangle {
     property int cfg_AspectRatioMode: 0
     // Image rotation in degrees clockwise (0, 90, 180, 270). Crop values are relative to the rotated image.
     property int cfg_Rotation: 0
+    // Mirroring of the image file, applied before the rotation
+    property bool cfg_FlipHorizontal: false
+    property bool cfg_FlipVertical: false
 
     // Size of the image as displayed after rotation (all crop math uses this, not the raw size)
     readonly property var rotatedImageSize: Rotation.rotatedSize(rawPreviewImage.implicitWidth, rawPreviewImage.implicitHeight, cfg_Rotation)
@@ -222,9 +227,9 @@ Rectangle {
 
             Item { Layout.fillWidth: true } // spacer
 
-            // Image controls (rotate the image itself, not the crop box)
+            // Image controls (rotate or flip the image itself, not the crop box)
             QQC2.Label {
-                text: "Rotation:"
+                text: "Rotate / flip:"
             }
 
             QQC2.ToolButton {
@@ -244,6 +249,28 @@ Rectangle {
                 text: "Rotate clockwise"
                 enabled: rawPreviewImage.status === Image.Ready
                 onClicked: windowRoot.rotateImage(90)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-flip-horizontal"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Flip horizontally"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: windowRoot.flipImage(true)
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                QQC2.ToolTip.text: text
+            }
+
+            QQC2.ToolButton {
+                icon.name: "object-flip-vertical"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Flip vertically"
+                enabled: rawPreviewImage.status === Image.Ready
+                onClicked: windowRoot.flipImage(false)
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                 QQC2.ToolTip.text: text
@@ -283,6 +310,8 @@ Rectangle {
                     source: (rawImagePath.length > 0) ? rawImagePath : cfg_Image
                     anchors.fill: parent
                     fillMode: Image.Stretch // rotator already has the image's aspect
+                    mirror: windowRoot.cfg_FlipHorizontal
+                    mirrorVertically: windowRoot.cfg_FlipVertical
                     asynchronous: true
                     cache: true
                     visible: true
@@ -305,6 +334,8 @@ Rectangle {
                     source: srgbImagePath
                     anchors.fill: parent
                     fillMode: Image.Stretch // rotator already has the image's aspect
+                    mirror: windowRoot.cfg_FlipHorizontal
+                    mirrorVertically: windowRoot.cfg_FlipVertical
                     asynchronous: true
                     cache: true
                     visible: windowRoot.useSrgbFix && (srgbImagePath.length > 0) && (status === Image.Ready)
@@ -717,7 +748,9 @@ Rectangle {
                             desktopCheckbox.checked,
                             lockscreenCheckbox.checked,
                             loginCheckbox.checked,
-                            cfg_Rotation
+                            cfg_Rotation,
+                            cfg_FlipHorizontal,
+                            cfg_FlipVertical
                         );
                         isApplying = false;
                         if (ok) {
@@ -802,6 +835,18 @@ Rectangle {
         cfg_CropWidth = c.width;
         cfg_CropHeight = c.height;
         cfg_Rotation = Rotation.normalizeRotation(cfg_Rotation + deltaDegrees);
+    }
+
+    // Mirrors the image as displayed (left to right, or top to bottom). The crop box is mirrored with
+    // it, so it keeps the same image content.
+    function flipImage(horizontally) {
+        const c = Rotation.flipCrop({ x: cfg_CropX, y: cfg_CropY, width: cfg_CropWidth, height: cfg_CropHeight },
+                                    horizontally, !horizontally);
+        const flip = Rotation.toggleFlip(cfg_FlipHorizontal, cfg_FlipVertical, cfg_Rotation, horizontally);
+        cfg_CropX = c.x;
+        cfg_CropY = c.y;
+        cfg_FlipHorizontal = flip.horizontal;
+        cfg_FlipVertical = flip.vertical;
     }
 
     function centerCurrentCrop() {

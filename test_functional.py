@@ -32,7 +32,9 @@ import QtQuick
 import "rotation.js" as Rot
 QtObject {
     function project(crop, delta) { return JSON.stringify(Rot.projectCrop(JSON.parse(crop), delta)); }
-    function toRaw(crop, rot) { return JSON.stringify(Rot.cropToRaw(JSON.parse(crop), rot)); }
+    function toRaw(crop, rot, flipH, flipV) { return JSON.stringify(Rot.cropToRaw(JSON.parse(crop), rot, flipH, flipV)); }
+    function flip(crop, h, v) { return JSON.stringify(Rot.flipCrop(JSON.parse(crop), h, v)); }
+    function toggle(flipH, flipV, rot, horizontally) { return JSON.stringify(Rot.toggleFlip(flipH, flipV, rot, horizontally)); }
     function size(iw, ih, rot) { return JSON.stringify(Rot.rotatedSize(iw, ih, rot)); }
     function rotate(crop, delta, iw, ih, aspect) { return JSON.stringify(Rot.rotateCrop(JSON.parse(crop), delta, iw, ih, aspect)); }
     function norm(rot) { return Rot.normalizeRotation(rot); }
@@ -55,8 +57,8 @@ def test_rotation_logic(engine):
     def project(crop, delta):
         return json.loads(probe.project(json.dumps(crop), delta))
 
-    def to_raw(crop, rot):
-        return json.loads(probe.toRaw(json.dumps(crop), rot))
+    def to_raw(crop, rot, flip_h=False, flip_v=False):
+        return json.loads(probe.toRaw(json.dumps(crop), rot, flip_h, flip_v))
 
     def close(a, b):
         return all(abs(a[k] - b[k]) < 1e-9 for k in ("x", "y", "width", "height"))
@@ -155,8 +157,8 @@ def test_rotation_logic(engine):
         assert fills(res), res
     print("[✓] rotateCrop: aspect kept, fits to width around the projected centre, in bounds, 180 exact")
 
-    # cropToRaw must agree with the Python export mapping: exporting (rotate, then crop displayed
-    # rect) must equal cropping the raw image at cropToRaw() and then rotating that region.
+    # cropToRaw must agree with the Python export mapping: exporting (flip, rotate, then crop displayed
+    # rect) must equal cropping the raw image at cropToRaw() and then flipping and rotating that region.
     w, h = 40, 20
     raw = Image.new("RGB", (w, h))
     for x in range(w):
@@ -166,28 +168,76 @@ def test_rotation_logic(engine):
     raw.save(src)
     transposes = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
     try:
-        for rot in (0, 90, 180, 270):
-            rw, rh = (h, w) if rot in (90, 270) else (w, h)
+        for rot, fh, fv in [(r, a, b) for r in (0, 90, 180, 270) for a in (False, True) for b in (False, True)]:
             for c in ({"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0},
                       {"x": 0.25, "y": 0.5, "width": 0.5, "height": 0.25},
                       {"x": 0.5, "y": 0.0, "width": 0.25, "height": 0.75}):
-                out = export_cropped_image(src, c["x"], c["y"], c["width"], c["height"], rotation=rot)
+                out = export_cropped_image(src, c["x"], c["y"], c["width"], c["height"], rotation=rot, flip_h=fh, flip_v=fv)
                 try:
                     with Image.open(out) as exported:
                         exported = exported.convert("RGB")
-                        m = to_raw(c, rot)
+                        m = to_raw(c, rot, fh, fv)
                         box = (round(m["x"] * w), round(m["y"] * h),
                                round((m["x"] + m["width"]) * w), round((m["y"] + m["height"]) * h))
                         region = raw.crop(box)
+                        if fh:
+                            region = region.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                        if fv:
+                            region = region.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
                         if rot:
                             region = region.transpose(transposes[rot])
                         assert exported.size == region.size, f"rot {rot} {c}: {exported.size} != {region.size}"
-                        assert list(exported.getdata()) == list(region.getdata()), f"rot {rot} {c}: pixel mismatch"
+                        assert list(exported.getdata()) == list(region.getdata()), f"rot {rot} flip {fh},{fv} {c}: pixel mismatch"
                 finally:
                     os.remove(out)
+
+        # The flip buttons mirror the image as displayed, also when it is on its side
+        def displayed(rot, fh, fv):
+            out = export_cropped_image(src, rotation=rot, flip_h=fh, flip_v=fv)
+            try:
+                with Image.open(out) as im:
+                    return im.convert("RGB")
+            finally:
+                os.remove(out)
+        mirrors = {True: Image.Transpose.FLIP_LEFT_RIGHT, False: Image.Transpose.FLIP_TOP_BOTTOM}
+        for rot, fh, fv in [(r, a, b) for r in (0, 90, 180, 270) for a in (False, True) for b in (False, True)]:
+            for horizontally, mirror in mirrors.items():
+                f = json.loads(probe.toggle(fh, fv, rot, horizontally))
+                assert displayed(rot, f["horizontal"], f["vertical"]).tobytes() == displayed(rot, fh, fv).transpose(mirror).tobytes(), \
+                    f"rot {rot} flip {fh},{fv}: wrong axis for horizontally={horizontally}"
     finally:
         os.remove(src)
-    print("[✓] cropToRaw matches the Python export mapping for all rotations")
+    assert close(json.loads(probe.flip(json.dumps(crop), True, False)), {"x": 0.4, "y": 0.2, "width": 0.5, "height": 0.3})
+    assert close(json.loads(probe.flip(json.dumps(crop), False, True)), {"x": 0.1, "y": 0.5, "width": 0.5, "height": 0.3})
+    print("[✓] cropToRaw matches the Python export mapping for all rotations and flips")
+    print("[✓] toggleFlip mirrors the displayed image at every rotation")
+
+def check_flip_image(obj):
+    """flipImage() on config.qml / CropDialogWindow.qml: crop follows the image, axes swap on quarter turns."""
+    keys = ("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight")
+    def state():
+        return [obj.property(k) for k in keys], obj.property("cfg_FlipHorizontal"), obj.property("cfg_FlipVertical")
+    def expect(crop, fh, fv):
+        c, h, v = state()
+        assert all(abs(a - b) < 1e-9 for a, b in zip(c, crop)) and (h, v) == (fh, fv), (state(), crop, fh, fv)
+    saved = [obj.property(k) for k in keys + ("cfg_Rotation",)]
+    for k, v in zip(keys + ("cfg_Rotation",), (0.1, 0.2, 0.3, 0.4, 0)):
+        obj.setProperty(k, v)
+    expect((0.1, 0.2, 0.3, 0.4), False, False)
+    obj.flipImage(True)
+    expect((0.6, 0.2, 0.3, 0.4), True, False)
+    obj.flipImage(False)
+    expect((0.6, 0.4, 0.3, 0.4), True, True)
+    obj.flipImage(True)
+    obj.flipImage(False)
+    expect((0.1, 0.2, 0.3, 0.4), False, False)
+    obj.setProperty("cfg_Rotation", 90)
+    obj.flipImage(True)
+    expect((0.6, 0.2, 0.3, 0.4), False, True)
+    obj.flipImage(True)
+    expect((0.1, 0.2, 0.3, 0.4), False, False)
+    for k, v in zip(keys + ("cfg_Rotation",), saved):
+        obj.setProperty(k, v)
 
 def test_dialog_rotation(engine):
     from PyQt6.QtCore import QEventLoop
@@ -239,6 +289,8 @@ def test_dialog_rotation(engine):
     for _ in range(3):
         dlg.rotateImage(90)
     assert dlg.property("cfg_Rotation") == 0
+    check_flip_image(dlg)
+    print("[✓] Dialog flipImage mirrors the displayed image and its crop box")
     print("[✓] Dialog rotateImage keeps the ratio, fits to width around the projected centre, and nothing changes it afterwards")
 
 def test_dialog_login_checkbox(engine):
@@ -343,6 +395,8 @@ def test_config_logic():
         "cfg_CropHeight": 0.6,
         "cfg_AspectRatioMode": 0,
         "cfg_Rotation": 90,
+        "cfg_FlipHorizontal": True,
+        "cfg_FlipVertical": True,
         "cfg_ShowContextMenu": True,
     }
     loaded_obj = component.createWithInitialProperties(initial_props)
@@ -389,6 +443,8 @@ def test_config_logic():
     for _ in range(4):
         rot_obj.rotateImage(-90)
     assert rot_obj.property("cfg_Rotation") == 0
+    check_flip_image(rot_obj)
+    print("[✓] Settings flipImage mirrors the displayed image and its crop box")
     print("[✓] Settings rotateImage keeps the ratio, fits to width around the projected centre, and nothing changes it afterwards")
 
     # Test window-proportional canvasHeight scaling

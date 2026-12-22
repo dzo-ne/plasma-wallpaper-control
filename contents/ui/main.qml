@@ -25,8 +25,10 @@ WallpaperItem {
             root.configuration.CropY = 0.0;
             root.configuration.CropWidth = 1.0;
             root.configuration.CropHeight = 1.0;
-            // A new image starts unrotated
+            // A new image starts unrotated and unflipped
             root.configuration.Rotation = 0;
+            root.configuration.FlipHorizontal = false;
+            root.configuration.FlipVertical = false;
             root.configuration.writeConfig();
         }
     }
@@ -76,6 +78,9 @@ WallpaperItem {
         width: quarterTurn ? parent.height : parent.width
         height: quarterTurn ? parent.width : parent.height
         rotation: imageRotation
+        // Mirroring happens inside the item, so before the rotation above
+        mirror: root.configuration?.FlipHorizontal ?? false
+        mirrorVertically: root.configuration?.FlipVertical ?? false
         source: imageProbe.source
         asynchronous: true
         cache: true
@@ -102,8 +107,8 @@ WallpaperItem {
                 const wn = Math.max(0.001, Math.min(1.0 - u, rawCropW));
                 const hn = Math.max(0.001, Math.min(1.0 - v, rawCropH));
 
-                // Map the rotated-space crop back onto the raw (unrotated) source image
-                const raw = Rotation.cropToRaw({ x: u, y: v, width: wn, height: hn }, wallpaperImage.imageRotation);
+                // Map the rotated-space crop back onto the raw (unrotated, unflipped) source image
+                const raw = Rotation.cropToRaw({ x: u, y: v, width: wn, height: hn }, wallpaperImage.imageRotation, mirror, mirrorVertically);
 
                 // Scale normalized values to natural image pixel dimensions
                 const px = Math.round(raw.x * origW);

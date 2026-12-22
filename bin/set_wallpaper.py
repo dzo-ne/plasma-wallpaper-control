@@ -79,11 +79,19 @@ def normalize_rotation_image(img, rotation):
         return img
     return img.transpose(ROTATE_TRANSPOSE[rot])
 
-def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, output_path=None, rotation=0):
+def flip_image(img, flip_h=False, flip_v=False):
+    """Returns `img` mirrored left to right (`flip_h`) and/or top to bottom (`flip_v`)."""
+    if flip_h:
+        img = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    if flip_v:
+        img = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    return img
+
+def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, output_path=None, rotation=0, flip_h=False, flip_v=False):
     """
     Renders and exports the cropped viewport to a physical static image file.
-    The image is rotated clockwise by `rotation` degrees first; the normalized crop
-    is relative to the rotated image.
+    The image is mirrored first (`flip_h`, `flip_v`), then rotated clockwise by `rotation`
+    degrees; the normalized crop is relative to the resulting image.
     Applies sRGB conversion if needed for color fidelity.
     """
     raw_path = from_file_url(image_path)
@@ -103,7 +111,7 @@ def export_cropped_image(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=
         return output_path
 
     with Image.open(source_to_open) as opened:
-        img = normalize_rotation_image(opened, rotation)
+        img = normalize_rotation_image(flip_image(opened, flip_h, flip_v), rotation)
         orig_w, orig_h = img.size
 
         # Clamp normalized crop parameters
@@ -375,7 +383,7 @@ def find_qdbus():
             return path
     return None
 
-def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
+def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     img_url = to_file_url(image_path)
 
     js_script = f"""
@@ -390,6 +398,8 @@ def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h
         d.writeConfig("CropWidth", {crop_w});
         d.writeConfig("CropHeight", {crop_h});
         d.writeConfig("Rotation", {normalize_rotation(rotation)});
+        d.writeConfig("FlipHorizontal", {"true" if flip_h else "false"});
+        d.writeConfig("FlipVertical", {"true" if flip_v else "false"});
     }}
     """
     qdbus = find_qdbus()
@@ -404,7 +414,7 @@ def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h
         print(f"[!] Error setting desktop wallpaper via DBus: {e}")
         return False
 
-def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
+def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     img_url = to_file_url(image_path)
     try:
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", "org.kde.plasma.cropwallpaper"], check=True)
@@ -414,16 +424,18 @@ def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, cro
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropWidth", str(crop_w)], check=True)
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropHeight", str(crop_h)], check=True)
         subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "Rotation", str(normalize_rotation(rotation))], check=True)
+        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "FlipHorizontal", "true" if flip_h else "false"], check=True)
+        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "FlipVertical", "true" if flip_v else "false"], check=True)
         print(f"[✓] Lockscreen wallpaper updated to: {img_url}")
         return True
     except Exception as e:
         print(f"[!] Error setting lockscreen wallpaper via kwriteconfig6: {e}")
         return False
 
-def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
+def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     """Crops and exports the image, then prompts for root permissions via pkexec to update SDDM."""
     try:
-        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation)
+        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation, flip_h=flip_h, flip_v=flip_v)
     except Exception as e:
         print(f"[!] Error exporting cropped image for SDDM: {e}")
         return False
@@ -455,13 +467,13 @@ def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.
             except OSError:
                 pass
 
-def set_plasmalogin_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0):
+def set_plasmalogin_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     """Crops and exports the image, then prompts for root permissions via pkexec to update the Plasma Login Manager."""
     if not shutil.which("pkexec"):
         print("[!] pkexec not found: cannot update the Plasma Login Manager wallpaper.")
         return False
     try:
-        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation)
+        temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation, flip_h=flip_h, flip_v=flip_v)
     except Exception as e:
         print(f"[!] Error exporting cropped image for the Plasma Login Manager: {e}")
         return False
@@ -485,16 +497,16 @@ def set_plasmalogin_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, cr
             except OSError:
                 pass
 
-def set_login_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, backend=None):
+def set_login_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, backend=None, flip_h=False, flip_v=False):
     """Applies the cropped image to the login screen of the detected (or given) backend."""
     if backend is None:
         backend, dm_name = detect_login_backend()
     else:
         dm_name = backend
     if backend == "sddm":
-        return set_sddm_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation)
+        return set_sddm_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation, flip_h, flip_v)
     if backend == "plasmalogin":
-        return set_plasmalogin_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation)
+        return set_plasmalogin_wallpaper(image_path, crop_x, crop_y, crop_w, crop_h, rotation, flip_h, flip_v)
     name = dm_name or "unknown"
     print(f"[!] Login screen wallpaper is not supported for display manager '{name}'.")
     return False
@@ -604,18 +616,18 @@ def launch_crop_dialog(image_path):
     class Bridge(QObject):
         contextMenuChanged = pyqtSignal()
 
-        @pyqtSlot(float, float, float, float, str, bool, bool, bool, int, result=bool)
-        def applyTargets(self, x, y, w, h, chosen_path, do_desktop, do_lockscreen, do_login, rotation):
+        @pyqtSlot(float, float, float, float, str, bool, bool, bool, int, bool, bool, result=bool)
+        def applyTargets(self, x, y, w, h, chosen_path, do_desktop, do_lockscreen, do_login, rotation, flip_h, flip_v):
             target = chosen_path if chosen_path else raw_path
             success = True
             if do_desktop:
-                if not set_desktop_wallpaper(target, x, y, w, h, rotation):
+                if not set_desktop_wallpaper(target, x, y, w, h, rotation, flip_h, flip_v):
                     success = False
             if do_lockscreen:
-                if not set_lockscreen_wallpaper(target, x, y, w, h, rotation):
+                if not set_lockscreen_wallpaper(target, x, y, w, h, rotation, flip_h, flip_v):
                     success = False
             if do_login:
-                if not set_login_wallpaper(target, x, y, w, h, rotation, backend=login_backend):
+                if not set_login_wallpaper(target, x, y, w, h, rotation, backend=login_backend, flip_h=flip_h, flip_v=flip_v):
                     success = False
             return success
 

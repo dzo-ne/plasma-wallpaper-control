@@ -40,10 +40,28 @@ function projectCrop(crop, deltaDegrees) {
     }
 }
 
-// Converts a crop relative to the rotated (displayed) image to a crop relative to the
-// raw, unrotated file by applying the inverse rotation.
-function cropToRaw(crop, rot) {
-    return projectCrop(crop, 360 - normalizeRotation(rot));
+// Mirrors a normalized crop rectangle together with its image.
+function flipCrop(crop, horizontal, vertical) {
+    return {
+        x: horizontal ? 1 - crop.x - crop.width : crop.x,
+        y: vertical ? 1 - crop.y - crop.height : crop.y,
+        width: crop.width,
+        height: crop.height
+    };
+}
+
+// The flip flags mirror the raw file BEFORE rotation. Returns the new flags after mirroring the
+// image as displayed: on a quarter turn, the displayed horizontal axis is the file's vertical one.
+function toggleFlip(flipH, flipV, rot, displayedHorizontally) {
+    const r = normalizeRotation(rot);
+    const fileHorizontally = (r === 90 || r === 270) ? !displayedHorizontally : displayedHorizontally;
+    return fileHorizontally ? { horizontal: !flipH, vertical: flipV } : { horizontal: flipH, vertical: !flipV };
+}
+
+// Converts a crop relative to the displayed (flipped, then rotated) image to a crop relative to
+// the raw file by applying the inverse rotation and then the inverse flip.
+function cropToRaw(crop, rot, flipH, flipV) {
+    return flipCrop(projectCrop(crop, 360 - normalizeRotation(rot)), flipH, flipV);
 }
 
 // Rotates the crop box by deltaDegrees together with the image, as the rotate buttons do.

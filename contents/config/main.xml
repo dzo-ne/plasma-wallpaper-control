@@ -38,6 +38,14 @@
       <label>Image rotation in degrees clockwise (0, 90, 180 or 270); crop values are relative to the rotated image</label>
       <default>0</default>
     </entry>
+    <entry name="FlipHorizontal" type="bool">
+      <label>Mirror the image file left to right, before Rotation is applied</label>
+      <default>false</default>
+    </entry>
+    <entry name="FlipVertical" type="bool">
+      <label>Mirror the image file top to bottom, before Rotation is applied</label>
+      <default>false</default>
+    </entry>
     <entry name="Color" type="Color">
       <label>Fallback background matte color</label>
       <default>#000000</default>

@@ -7,7 +7,7 @@ A standalone wallpaper plugin and management utility for KDE Plasma 6 that provi
 ## Features
 
 - **Interactive Cropping and Panning**: Crop box with corner handles, rule-of-thirds grid, drag-to-pan, and `Ctrl + Wheel` zoom.
-- **Rotation**: Rotate the image in 90° steps; the rotation applies to the desktop, lockscreen, and login screen.
+- **Rotation & Flip**: Rotate the image in 90° steps or flip it horizontally/vertically; both apply to the desktop, lockscreen, and login screen.
 - **Screen & Custom Aspect Ratios**: Constrain crops to active display screen proportions (e.g. 16:9, 16:10, 21:9, 4:3, 1:1, 9:16) or freeform dimensions.
 - **Seamless Dolphin Integration**: Integrates directly into Dolphin with a top-level "Set as Wallpaper…" context menu action to open the interactive crop & pan selector.
 - **Desktop, Lockscreen & Login Screen Support**: Apply cropped wallpapers directly to the active desktop, lockscreen, login screen (SDDM or Plasma Login Manager), or all three simultaneously.
@@ -54,12 +54,12 @@ kpackagetool6 --type Plasma/Wallpaper --upgrade .
 ### 1. From Desktop Settings
 1. Right-click the desktop and select **Configure Desktop and Wallpaper...**
 2. In the **Wallpaper Type** dropdown, select **Wallpaper Control**.
-3. Choose an image, optionally rotate it with the **Rotation** buttons, adjust the crop box or aspect ratio under **Crop**, and click **Apply**.
+3. Choose an image, optionally rotate or flip it with the **Rotate / flip** buttons, adjust the crop box or aspect ratio under **Crop**, and click **Apply**.
 
 ### 2. From Dolphin File Manager
 1. Right-click any image file in Dolphin.
 2. Select **Set as Wallpaper…**
-3. Optionally rotate the image with the **Rotation** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen**), and click **Apply**.
+3. Optionally rotate or flip the image with the **Rotate / flip** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen**), and click **Apply**.
 4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login screen.
 
 ## Uninstallation

@@ -93,14 +93,16 @@ for (let i = 0; i < allDesktops.length; ++i) {
     d.writeConfig("CropWidth", %CROP_W%);
     d.writeConfig("CropHeight", %CROP_H%);
     d.writeConfig("Rotation", %ROTATION%);
+    d.writeConfig("FlipHorizontal", %FLIP_H%);
+    d.writeConfig("FlipVertical", %FLIP_V%);
 }
 ```
 
 ### Lockscreen Configuration
 Lockscreen settings are written directly to `~/.config/kscreenlockerrc` under `[Greeter][Wallpaper][org.kde.plasma.cropwallpaper][General]` and synchronized with `kwriteconfig6`.
 
-### Rotation Key
-Both the desktop script and the lockscreen writer also store `Rotation` (degrees clockwise: 0, 90, 180 or 270) next to the crop keys. The stored `CropX`/`CropY`/`CropWidth`/`CropHeight` are relative to the image as displayed after this rotation, so the renderer must rotate first and crop second. The `Bridge.applyTargets` slot takes the rotation as its last argument and forwards it to all three targets. The CLI has no rotation flag, so CLI/service-menu applies use `Rotation = 0`.
+### Rotation and Flip Keys
+Both the desktop script and the lockscreen writer also store `Rotation` (degrees clockwise: 0, 90, 180 or 270), `FlipHorizontal` and `FlipVertical` (booleans) next to the crop keys. The stored `CropX`/`CropY`/`CropWidth`/`CropHeight` are relative to the image as displayed after the flips and the rotation, so the order is flip, rotate, crop. The `Bridge.applyTargets` slot takes the rotation and both flips as its last arguments and forwards them to all three targets. The CLI has no rotation or flip flags, so CLI/service-menu applies use `Rotation = 0` and no flips.
 
 ---
 
@@ -113,7 +115,7 @@ SDDM (Simple Desktop Display Manager) operates outside user session context as a
 3. Requires root privileges to modify theme configurations in `/usr/share/sddm/themes/`.
 
 ### 2. Physical Crop Rasterization (`export_cropped_image`)
-When SDDM is selected as a target, `set_wallpaper.py` uses Pillow to first rotate the image clockwise by `Rotation` (`Image.transpose`; 90° clockwise is `ROTATE_270`) and then to calculate the exact pixel crop geometry `[left, top, right, bottom]` based on normalized `[CropX, CropY, CropWidth, CropHeight]` (relative to the rotated image), ensuring sRGB conversion is applied if the source image uses a wide color gamut. The cropped output is rendered to a temporary image with world-readable permissions (`0o644`).
+When SDDM is selected as a target, `set_wallpaper.py` uses Pillow to first apply the flips, then rotate the image clockwise by `Rotation` (`Image.transpose`; 90° clockwise is `ROTATE_270`) and then to calculate the exact pixel crop geometry `[left, top, right, bottom]` based on normalized `[CropX, CropY, CropWidth, CropHeight]` (relative to the flipped and rotated image), ensuring sRGB conversion is applied if the source image uses a wide color gamut. The cropped output is rendered to a temporary image with world-readable permissions (`0o644`).
 
 ### 3. Active Theme Detection (`get_active_sddm_theme`)
 The backend parses system configuration files in priority order to identify the current active theme:
