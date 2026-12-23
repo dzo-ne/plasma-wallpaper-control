@@ -4,7 +4,7 @@ A wallpaper plugin for KDE Plasma 6 with the controls the default one doesn't ha
 
 Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail than Plasma's default wallpaper at most sizes ([comparison](docs/IMAGE_QUALITY.md)). Your original files are never modified.
 
-<img width="1378" height="1038" alt="image" src="https://github.com/user-attachments/assets/facd7d28-4876-4a1e-89a1-387c4d820c04" />
+<img width="1378" height="1038" alt="image" src="https://github.com/user-attachments/assets/0d63b36e-3db7-4918-96ca-c5c594ea867c" />
 
 ## Features
 
