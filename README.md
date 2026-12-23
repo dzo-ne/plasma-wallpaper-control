@@ -73,7 +73,7 @@ To remove the wallpaper package and the Dolphin context menu:
 ## Technical Documentation
 
 For in-depth architectural specifications and implementation details:
-- **[Image Quality Comparison](docs/IMAGE_QUALITY.md)**: Measurements against Plasma's default wallpaper, trade-offs, and method.
+- **[Image Quality Comparison](docs/IMAGE_QUALITY.md)**: Measurements against Plasma's default wallpaper, resource use, and method.
 - **[Frontend Architecture & Design Decisions](docs/FRONTEND.md)**: QtQuick/QML UI layer, coordinate geometry math, zero-flicker preview, and layout constraints.
 - **[Backend Architecture & Design Decisions](docs/BACKEND.md)**: Python CLI bridge, DBus evaluation, LittleCMS color management, and session cache lifecycle.
 

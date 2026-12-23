@@ -19,11 +19,11 @@ Fine detail kept on a 1920×1080 screen. 100% is ideal; well above 100% means ja
 
 The biggest gains are with large JPEGs. At 2× and 4× the difference is hard to see. A crop within 2 pixels of the screen's resolution is shown pixel-exact, without any scaling.
 
-## Trade-offs
+## Resource Use
 
-- The full image is loaded while the wallpaper is drawn: about 32 MB of video memory for a 4K image and 133 MB for an 8K one. It is released about a second later, and only a screen-sized picture stays. Some graphics drivers keep the freed memory reserved for reuse.
-- Without a GPU, the plugin scales while loading instead, much like Plasma's default.
-- The filter result is cached, so there is no constant GPU load. The image is loaded and filtered again only when the image, crop, rotation, flip or screen size changes.
+- **While in use:** the same as Plasma's default. Both keep a screen-sized picture in video memory (about 8 MB at 1920×1080) and draw it on the GPU. The filter does not run again until the image, crop, rotation, flip or screen size changes.
+- **While loading:** higher for about a second, because the full image is loaded for the filter: about 32 MB of video memory for a 4K image and 133 MB for an 8K one. It is then released, although some graphics drivers keep the freed memory reserved for reuse.
+- **Without a GPU:** the plugin scales while loading instead, much like Plasma's default, so there is no quality gain.
 
 ## Method
 
