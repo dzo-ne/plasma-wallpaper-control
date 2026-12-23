@@ -56,7 +56,7 @@ To prevent UI elements from being pushed off-screen and provide a visually pleas
 
 ```
 Screen Available Geometry: [max_w = 90% Screen Width, max_h = 88% Screen Height]
-Minimum Dimensions:        [min_w = 850px, min_h = 650px]
+Minimum Dimensions:        [min_w = max(850px, minimumContentWidth), min_h = 650px], limited to the maximum above
 ```
 
 ### Orientation-Specific Calculations
@@ -70,7 +70,7 @@ Minimum Dimensions:        [min_w = 850px, min_h = 650px]
 2. **Portrait Images ($\text{Aspect} < 1.0$):**
    - Maximizes canvas height $H_{\text{canvas}} = \min(740, H_{\text{avail}})$.
    - Calculates canvas width $W_{\text{canvas}} = H_{\text{canvas}} \times \text{Aspect}$.
-   - Window width is strictly clamped to at least $W_{\text{min}}$ ($850\text{px}$) to ensure the top toolbar, aspect ratio combo, and action buttons never overflow:
+   - Window width is strictly clamped to at least $W_{\text{min}}$ to ensure the top toolbar, aspect ratio combo, and action buttons never overflow. `minimumContentWidth` in `CropDialogWindow.qml` is the width the controls need, which depends on the font and style:
      $$W_{\text{target}} = \max(W_{\text{min}}, \min(W_{\text{max}}, \max(W_{\text{canvas}} + W_{\text{chrome}}, W_{\text{min}})))$$
      $$H_{\text{target}} = \max(H_{\text{min}}, \min(H_{\text{max}}, H_{\text{canvas}} + H_{\text{chrome}}))$$
 

@@ -165,6 +165,10 @@ Rectangle {
         }
     }
 
+    // Width at which every control fits. The host uses it as the window's minimum width.
+    readonly property real minimumContentWidth: Math.max(topBar.implicitWidth, actionBar.implicitWidth - infoLabel.implicitWidth)
+                                                + 2 * Kirigami.Units.largeSpacing
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
@@ -174,6 +178,7 @@ Rectangle {
         // Top Controls Bar
         // -------------------------------------------------------------
         RowLayout {
+            id: topBar
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
@@ -184,7 +189,11 @@ Rectangle {
 
             QQC2.ComboBox {
                 id: aspectCombo
+                // Shrinks when the screen is too small for minimumContentWidth
+                Layout.fillWidth: true
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 5
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 12
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                 QQC2.ToolTip.text: "Aspect ratio"
@@ -636,10 +645,12 @@ Rectangle {
 
         // Status & Action Buttons Row
         RowLayout {
+            id: actionBar
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                id: infoLabel
                 text: {
                     if (rawPreviewImage.status !== Image.Ready || rawPreviewImage.implicitWidth <= 0) return "";
                     const origW = windowRoot.rotatedImageSize.width;
@@ -664,7 +675,9 @@ Rectangle {
                 font: Kirigami.Theme.smallFont ? Kirigami.Theme.smallFont : Qt.font({ pointSize: 9 })
                 color: Kirigami.Theme.negativeTextColor ? Kirigami.Theme.negativeTextColor : "#ed1515"
                 elide: Text.ElideRight
-                Layout.maximumWidth: Kirigami.Units.gridUnit * 18
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), Kirigami.Units.gridUnit * 18)
             }
 
             Item { Layout.fillWidth: true } // spacer

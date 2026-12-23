@@ -481,6 +481,41 @@ def test_reset_image(engine):
         win.close()
         print(f"[✓] {qml}: one click undoes all 16 rotation and flip combinations")
 
+def test_dialog_fits(engine):
+    """No control of the crop window is cut off, at its minimum width and on smaller screens."""
+    print("\n--- Running crop window width tests ---")
+    app = QApplication.instance()
+    normal = app.font()
+    def right_edges(item):
+        for c in item.childItems():
+            if c.isVisible() and c.width() > 0:
+                if c.metaObject().className().startswith(("QQuickButton", "Button", "QQuickCheckBox", "CheckBox", "ToolButton", "QQuickToolButton")):
+                    yield c.mapToScene(QPointF(c.width(), 0)).x(), c.property("text")
+                yield from right_edges(c)
+    from PyQt6.QtCore import QPointF
+    try:
+        for size in (10, 13):
+            font = app.font()
+            font.setPointSize(size)
+            app.setFont(font)
+            fresh = QQmlApplicationEngine()  # picks up the font
+            win, page = load_crop_window(fresh, "CropDialogWindow.qml", (0.2, 0.2, 0.5, 0.5), 0)
+            needed = page.property("minimumContentWidth")
+            assert needed > 300, needed
+            for width, error in ((max(850, needed), ""), (needed, "A long error message " * 6), (needed - 60, "")):
+                page.setProperty("statusErrorMessage", error)
+                win.resize(int(width + 0.999), 900)
+                page.setWidth(int(width + 0.999))
+                QTest.qWait(80)
+                edges = list(right_edges(page))
+                assert len(edges) >= 8, edges
+                right, text = max(edges, key=lambda e: e[0])
+                assert right <= page.width(), f"font {size}, width {width}: '{text}' ends at {right}"
+            win.close()
+    finally:
+        app.setFont(normal)
+    print("[✓] All crop window controls fit at the minimum width, with errors, and on smaller screens")
+
 def test_dialog_login_checkbox(engine):
     from PyQt6.QtCore import QObject, pyqtProperty
     from PyQt6.QtQml import QQmlContext
@@ -659,6 +694,7 @@ def test_config_logic():
     test_wheel(engine)
     test_resize(engine)
     test_reset_image(engine)
+    test_dialog_fits(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True

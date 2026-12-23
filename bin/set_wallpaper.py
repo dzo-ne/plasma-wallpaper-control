@@ -5,6 +5,7 @@ Allows setting wallpaper on Desktop, Lockscreen, SDDM Login Screen, or all three
 launching an interactive cropping window, or toggling Dolphin context menu integration.
 """
 
+import math
 import os
 import sys
 import shutil
@@ -713,7 +714,10 @@ def launch_crop_dialog(image_path):
     from PyQt6.QtCore import QSize, QPoint
     from PyQt6.QtGui import QImageReader, QGuiApplication
 
+    # Wide enough for all controls, which depends on the font and style
     min_w = 850
+    if root_obj:
+        min_w = max(min_w, math.ceil(root_obj.property("minimumContentWidth") or 0))
     min_h = 650
 
     # Dynamically compute optimal dialog size based on screen geometry and image aspect ratio

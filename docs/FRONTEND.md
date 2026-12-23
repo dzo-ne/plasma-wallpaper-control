@@ -119,7 +119,7 @@ To prevent horizontal clipping and ensure all action controls remain accessible 
    - Destination targets (`[ ] Desktop`, `[ ] Lockscreen`, `[ ] Login Screen`) are rendered as checkboxes (untoggled by default to prevent accidental overwrites). The login checkbox doesn't name the backend; it is disabled when `wallpaperBridge.loginBackend` is empty, with a tooltip naming `loginManagerName`.
    - An inline `QQC2.BusyIndicator` provides visual feedback during PolicyKit authentication and file generation.
    - Action buttons (`Cancel` and `Apply`) are grouped on the far right. The `Apply` button dynamically enables only when at least one destination checkbox is selected.
-   - The layout comfortably fits within the minimum 850px window constraint.
+   - `minimumContentWidth` is the width at which every control fits; the host uses it as the window's minimum width. On smaller screens the ratio list shrinks. Text in the action bar must be able to shrink (`Layout.minimumWidth: 0`), or it pushes `Apply` out of the window.
 
 ---
 
