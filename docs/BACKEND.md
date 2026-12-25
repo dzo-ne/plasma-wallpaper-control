@@ -122,7 +122,8 @@ Reads `[Theme] Current` from the same files as SDDM, in the same order. The last
 1. every file in `/usr/lib/sddm/sddm.conf.d/`, sorted by name
 2. every file in `/etc/sddm.conf.d/`, sorted by name (System Settings writes `kde_settings.conf` here)
 3. `/etc/sddm.conf`
-5. Fallback: `breeze` or first available folder under `/usr/share/sddm/themes/`.
+
+If none is set, or that theme is not installed, it falls back to `breeze` or the first folder under `/usr/share/sddm/themes/`.
 
 ### 4. Privilege Elevation via PolicyKit (`pkexec`)
 The GUI application never runs as root. Instead, the backend invokes a scoped root helper via `pkexec`:
