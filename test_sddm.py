@@ -304,6 +304,20 @@ def test_plasmalogin_apply():
         assert not os.path.islink(dest_dir) and os.listdir(elsewhere) == []
     print("  [✓] copies as 0644, writes Greeter keys, replaces old files, refuses links and non-files")
 
+def test_root_writes_no_bytecode():
+    print("[*] Testing that running as root leaves no __pycache__ ...")
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+    with tempfile.TemporaryDirectory() as d:
+        for name in ("set_wallpaper.py", "color_manager.py"):
+            shutil.copy(os.path.join(source, name), d)
+        for uid in (0, 1000):
+            code = f"import os, sys; os.geteuid = lambda: {uid}; sys.path.insert(0, {d!r}); sys.argv = ['x', '--status-context-menu']; " \
+                   f"import runpy; runpy.run_path({os.path.join(d, 'set_wallpaper.py')!r}, run_name='__main__')"
+            subprocess.run([sys.executable, "-c", code], env=env, capture_output=True)
+            assert os.path.isdir(os.path.join(d, "__pycache__")) == (uid != 0), f"uid {uid}: {os.listdir(d)}"
+    print("  [✓] no cache files as root, normal behaviour otherwise")
+
 def test_theme_conf_update():
     print("[*] Testing update_theme_conf() ...")
     values, defaults = {"background": "new.png", "type": "image"}, {"showClock": "true"}
@@ -444,6 +458,7 @@ def main():
     test_detect_login_backend()
     test_plasmalogin_apply()
     test_login_dispatch()
+    test_root_writes_no_bytecode()
     test_theme_conf_update()
     test_lockscreen_settings()
     test_cache_cleanup()

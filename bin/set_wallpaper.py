@@ -25,6 +25,10 @@ try:
 except ImportError:
     HAS_PIL = False
 
+if os.geteuid() == 0:
+    # A root-owned __pycache__ in the user's plugin folder would make the next update or removal fail halfway
+    sys.dont_write_bytecode = True
+
 try:
     from color_manager import ensure_srgb_image, detect_color_profile, get_image_metadata, get_cache_dir
 except ImportError:
