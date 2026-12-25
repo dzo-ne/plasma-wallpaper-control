@@ -11,7 +11,7 @@ Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail
 - **Crop**: Drag the crop box, or resize it from any side or corner. Hold `Ctrl` to resize around the center. Use presets for your screen and common aspect ratios, or go freeform.
 - **Rotate & Flip**: Turn the image in 90° steps, or flip it horizontally or vertically. One click undoes it all.
 - **High Image Quality**: Keeps more fine detail than Plasma's default wallpaper at most sizes, including on high-DPI and multi-monitor setups.
-- **Desktop, Lock Screen & Login Screen**: Apply to any of them, or all at once. Supports SDDM and Plasma Login Manager.
+- **Desktop, Lock Screen & Login Screen**: Apply to any of them, or all at once.
 - **Dolphin Integration**: Right-click any image and choose "Set as Wallpaper…".
 - **Accurate Colors**: Detects wide-gamut images (Display P3, Adobe RGB, Rec. 2020) and can convert them to sRGB so they don't look washed out.
 
@@ -20,6 +20,7 @@ Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail
 - **Desktop Environment**: KDE Plasma 6.0 or newer
 - **Frameworks**: Qt 6, KDE Frameworks 6 (KF6)
 - **Dependencies**: Python 3, PyQt6 with its QML and Quick modules, Pillow, `qdbus` for Qt 6, and Polkit (`pkexec`, for the login screen)
+- **Login screen**: SDDM or Plasma Login Manager, which KDE distributions use by default
 - **Debian / Ubuntu / Kubuntu**: install `python3-pyqt6`, `python3-pyqt6.qtqml`, `python3-pyqt6.qtquick`, `python3-pil`, `pkexec` and `qdbus-qt6`.
 - **Fedora**: install the full `python3-pyqt6` (not only `python3-pyqt6-base`) and `qt6-qttools` (provides `qdbus-qt6`), plus `python3-pillow`.
 - **Arch**: install `python-pyqt6`, `python-pillow` and `qt6-tools`.
