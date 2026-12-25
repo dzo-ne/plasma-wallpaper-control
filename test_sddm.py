@@ -230,6 +230,15 @@ def test_detect_login_backend():
         assert detect() == ("plasmalogin", "plasmalogin")  # the link wins over installed SDDM themes
         link("gdm.service")
         assert detect() == ("", "gdm")
+        link("display-manager-legacy.service")  # openSUSE
+        suse = os.path.join(d, "default-displaymanager")
+        assert detect(suse_default_link=suse) == ("", "display-manager-legacy")
+        for name, expected in (("sddm", "sddm"), ("lightdm", "")):
+            open(os.path.join(d, name), "w").close()
+            os.symlink(os.path.join(d, name), os.path.join(d, "alternatives-link"))
+            os.symlink(os.path.join(d, "alternatives-link"), suse)
+            assert detect(suse_default_link=suse) == (expected, name)
+            os.remove(suse); os.remove(os.path.join(d, "alternatives-link"))
         os.remove(unit)  # no systemd link: fall back to what is installed
         assert detect() == ("sddm", "sddm")
         assert detect(sddm_themes_dir=no_themes, plasmalogin_markers=(marker,)) == ("plasmalogin", "plasmalogin")

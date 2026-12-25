@@ -162,7 +162,8 @@ def is_sddm_available(themes_dir="/usr/share/sddm/themes"):
 # Plasma Login Manager).
 def detect_login_backend(dm_unit_path="/etc/systemd/system/display-manager.service",
                          sddm_themes_dir="/usr/share/sddm/themes",
-                         plasmalogin_markers=("/usr/bin/plasmalogin", "/etc/plasmalogin.conf")):
+                         plasmalogin_markers=("/usr/bin/plasmalogin", "/etc/plasmalogin.conf"),
+                         suse_default_link="/usr/lib/X11/displaymanagers/default-displaymanager"):
     """Detects the active login screen backend.
 
     Returns (backend_id, display_manager_name). backend_id is "sddm", "plasmalogin", or "" when the
@@ -173,6 +174,9 @@ def detect_login_backend(dm_unit_path="/etc/systemd/system/display-manager.servi
         dm_name = os.path.basename(os.path.realpath(dm_unit_path))
         if dm_name.endswith(".service"):
             dm_name = dm_name[:-len(".service")]
+        if dm_name == "display-manager-legacy" and os.path.exists(suse_default_link):
+            # openSUSE starts every display manager through this unit; an alternatives link names the real one
+            dm_name = os.path.basename(os.path.realpath(suse_default_link))
 
     if dm_name == "sddm":
         return ("sddm" if is_sddm_available(sddm_themes_dir) else ""), dm_name
