@@ -29,7 +29,7 @@ Display scaling of 125% and 150% gives the same results with Qt 6.11 or newer. O
 
 ## Method
 
-Measured with Wallpaper Control 1.3.0 on Plasma 6.8 and Qt 6.12, using generated images with noise, thin lines and text. Both wallpapers are rendered on the GPU and captured. "Detail" is the strength of pixel-to-pixel differences compared with a floating-point Lanczos downscale made in Pillow. That is the same type of filter this plugin uses, so 100% means the filter is applied accurately, not that no other method could look better.
+Measured with Wallpaper Control 1.3.0 (display scaling: 1.3.2) on Plasma 6.8 and Qt 6.12, using generated images with noise, thin lines and text. Both wallpapers are rendered on the GPU and captured. "Detail" is the strength of pixel-to-pixel differences compared with a floating-point Lanczos downscale made in Pillow. That is the same type of filter this plugin uses, so 100% means the filter is applied accurately, not that no other method could look better.
 
 To run the comparison yourself (about 15 seconds):
 

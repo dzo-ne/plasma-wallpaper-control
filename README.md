@@ -19,9 +19,11 @@ Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail
 
 - **Desktop Environment**: KDE Plasma 6.0 or newer
 - **Frameworks**: Qt 6, KDE Frameworks 6 (KF6)
-- **Dependencies**: Python 3, PyQt6, Pillow (`python3-pillow` / `python-pillow`), Polkit (`pkexec` for login screen support)
-- **Ubuntu / Kubuntu**: install `python3-pyqt6`, `python3-pyqt6.qtqml`, `python3-pyqt6.qtquick`, `python3-pil`, `pkexec` and `qdbus-qt6`.
-- **Fedora**: install the full `python3-pyqt6` (not only `python3-pyqt6-base`) and `qt6-qttools` (provides `qdbus-qt6`).
+- **Dependencies**: Python 3, PyQt6 with its QML and Quick modules, Pillow, `qdbus` for Qt 6, and Polkit (`pkexec`, for the login screen)
+- **Debian / Ubuntu / Kubuntu**: install `python3-pyqt6`, `python3-pyqt6.qtqml`, `python3-pyqt6.qtquick`, `python3-pil`, `pkexec` and `qdbus-qt6`.
+- **Fedora**: install the full `python3-pyqt6` (not only `python3-pyqt6-base`) and `qt6-qttools` (provides `qdbus-qt6`), plus `python3-pillow`.
+- **Arch**: install `python-pyqt6`, `python-pillow` and `qt6-tools`.
+- **openSUSE**: install PyQt6 and Pillow for your Python version (such as `python313-PyQt6` and `python313-Pillow`), `qt6-tools-qdbus` and `pkexec`.
 
 ## Installation
 
@@ -61,7 +63,7 @@ kpackagetool6 --type Plasma/Wallpaper --upgrade .
 1. Right-click any image file in Dolphin.
 2. Select **Set as Wallpaper…**
 3. Optionally rotate or flip the image with the **Rotate / flip** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen**), and click **Apply**.
-4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login screen.
+4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login screen. With SDDM, a login theme must be chosen in System Settings first, because SDDM's built-in one has a fixed background.
 
 ## Uninstallation
 

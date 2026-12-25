@@ -99,23 +99,27 @@ for (let i = 0; i < allDesktops.length; ++i) {
 ```
 
 ### Lockscreen Configuration
-Lockscreen settings are written directly to `~/.config/kscreenlockerrc` under `[Greeter][Wallpaper][org.kde.plasma.cropwallpaper][General]` and synchronized with `kwriteconfig6`.
+`kwriteconfig6` writes the settings to `~/.config/kscreenlockerrc` under `[Greeter][Wallpaper][org.kde.plasma.cropwallpaper][General]`. `[Greeter] WallpaperPlugin` is written last, so a failure does not switch the plugin.
+
+Both writers limit the crop to 0..1 with `clamp_crop()`, because rounding can give values such as `-5e-17`. Always put `--` before a value for `kwriteconfig6`, or one that starts with `-` is read as an option.
 
 ### Rotation and Flip Keys
 Both the desktop script and the lockscreen writer also store `Rotation` (degrees clockwise: 0, 90, 180 or 270), `FlipHorizontal` and `FlipVertical` (booleans) next to the crop keys. The stored `CropX`/`CropY`/`CropWidth`/`CropHeight` are relative to the image as displayed after the flips and the rotation, so the order is flip, rotate, crop. The `Bridge.applyTargets` slot takes the rotation and both flips as its last arguments and forwards them to all three targets. The CLI has no rotation or flip flags, so CLI/service-menu applies use `Rotation = 0` and no flips.
 
 ---
 
-## 6. SDDM Login Screen Wallpaper Application & Privilege Elevation
+## 6. Login Screen Wallpaper Application & Privilege Elevation
 
 ### 1. Architectural Challenge
+Sections 1 to 4 describe SDDM, section 5 how the login manager is detected and what differs for Plasma Login.
+
 SDDM (Simple Desktop Display Manager) operates outside user session context as a system-level daemon (`root` or `sddm` user). Unlike `plasmashell` or `kscreenlocker`, SDDM:
 1. Does not evaluate Plasma wallpaper packages (`org.kde.plasma.cropwallpaper`).
 2. Requires a physically rendered, static image file.
 3. Requires root privileges to modify theme configurations in `/usr/share/sddm/themes/`.
 
 ### 2. Physical Crop Rasterization (`export_cropped_image`)
-When SDDM is selected as a target, `set_wallpaper.py` uses Pillow to first apply the flips, then rotate the image clockwise by `Rotation` (`Image.transpose`; 90° clockwise is `ROTATE_270`) and then to calculate the exact pixel crop geometry `[left, top, right, bottom]` based on normalized `[CropX, CropY, CropWidth, CropHeight]` (relative to the flipped and rotated image), ensuring sRGB conversion is applied if the source image uses a wide color gamut. The cropped output is rendered to a temporary image with world-readable permissions (`0o644`).
+When the login screen is selected as a target, `set_wallpaper.py` uses Pillow to first apply the flips, then rotate the image clockwise by `Rotation` (`Image.transpose`; 90° clockwise is `ROTATE_270`) and then to calculate the exact pixel crop geometry `[left, top, right, bottom]` based on normalized `[CropX, CropY, CropWidth, CropHeight]` (relative to the flipped and rotated image), ensuring sRGB conversion is applied if the source image uses a wide color gamut. The cropped output is rendered to a temporary image with world-readable permissions (`0o644`).
 
 ### 3. Active Theme Detection (`get_active_sddm_theme`)
 Reads `[Theme] Current` from the same files as SDDM, in the same order. The last value wins:
@@ -126,7 +130,7 @@ Reads `[Theme] Current` from the same files as SDDM, in the same order. The last
 If no file sets it, `sddm --example-config` names the theme built into SDDM (`debian-theme` on Debian, empty on most systems). If that is empty, or the theme is not installed, SDDM shows its embedded theme, whose background cannot be changed. The function then returns an empty string, the checkbox is disabled with a hint (`loginHint`), and the CLI prints the same message.
 
 ### 4. Privilege Elevation via PolicyKit (`pkexec`)
-The GUI application never runs as root. Instead, the backend invokes a scoped root helper via `pkexec`:
+The GUI application never runs as root. Instead, the backend invokes the same script as root via `pkexec`, for one small task:
 
 ```bash
 pkexec python3 bin/set_wallpaper.py --internal-sddm-apply <THEME> <TEMP_IMAGE>
@@ -135,8 +139,11 @@ pkexec python3 bin/set_wallpaper.py --internal-sddm-apply <THEME> <TEMP_IMAGE>
 The privileged helper routine:
 - Copies the rendered crop into `/usr/share/sddm/themes/<THEME>/plasma_crop_wallpaper.<ext>`.
 - Applies safe permissions (`0o644`).
-- Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=<full path of that image>` (Debian's theme loads its image from the `breeze` folder, so a plain file name is not found) and `type=image`, using `update_theme_conf()`. It changes only those keys: don't use `configparser` here, which lowercases keys and drops comments.
+- Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=<full path of that image>` (Debian's theme loads its image from the `breeze` folder, so a plain file name is not found) and `type=image`, and adds `showClock=true` if that key is missing, using `update_theme_conf()`. It changes only those keys: don't use `configparser` here, which lowercases keys and drops comments.
 - Safely cleans up temporary files upon completion.
+- Writes no Python bytecode when it runs as root: a root-owned `__pycache__` in the plugin folder makes the next update or removal fail halfway.
+
+The script lies in the user's home folder, so any program running as the user could change it before the next password prompt. KDE Store plugins cannot install files elsewhere, so keep the root part small and don't trust its arguments.
 
 ### 5. Login Backends (`detect_login_backend`)
 `detect_login_backend()` returns `(backend_id, dm_name)` with `backend_id` of `sddm`, `plasmalogin` or `""` (unsupported).
@@ -166,7 +173,7 @@ KDE Plasma's KNewStuff engine does not execute uninstallation scripts when a wal
 ### 2. Zero-Overhead Self-Healing (`heal_legacy_context_menu`)
 Earlier versions (v1.1.0) disabled KDE's built-in `wallpaperfileitemaction` in `~/.config/kservicemenurc`. To repair affected systems cleanly:
 - `heal_legacy_context_menu()` checks `kservicemenurc` and resets `wallpaperfileitemaction` back to `true`.
-- **Strictly Scoped Execution:** The check runs **only** during context menu setup (`enable_context_menu()`) or explicit maintenance (`--heal`).
+- **Strictly Scoped Execution:** The check runs **only** during context menu setup (`enable_context_menu()`, which also runs each time the settings page opens with the menu enabled) or explicit maintenance (`--heal`).
 - Routine image inspection (`--get-info`), conversion (`--convert-image`), and cropping (`--crop`) never perform regex or file checks against `kservicemenurc`, ensuring zero runtime latency.
 
 ### 3. CLI Command Reference
@@ -177,13 +184,13 @@ Earlier versions (v1.1.0) disabled KDE's built-in `wallpaperfileitemaction` in `
 | `--crop` | Launches the interactive standalone crop dialog (`CropDialogWindow.qml`). |
 | `--target [desktop\|lockscreen\|login\|sddm\|both\|all]` | Target surface(s) to apply wallpaper to (default: `desktop`). `login` is the login screen of whichever backend is detected; `sddm` is an alias. |
 | `--targets [TARGET ...]` | Space-separated list of multiple destinations (e.g. `--targets desktop login`). |
-| `--get-info` | Returns JSON metadata: color profile name, whether it is non-sRGB or already converted, and the original path and URL. |
+| `--get-info` | Prints JSON metadata: color profile name, whether it is non-sRGB or already converted, and the original path and URL. |
 | `--convert-image` | Converts wide-gamut image to cached sRGB PNG and prints cached URL. |
 | `--enable-context-menu` | Installs the Dolphin service menu and performs legacy self-healing. |
 | `--disable-context-menu` | Removes the Dolphin service menu and ensures default action is enabled. |
 | `--toggle-context-menu` | Enables the Dolphin service menu if it is disabled, and disables it otherwise. |
 | `--status-context-menu` | Outputs whether the service menu file currently exists. |
-| `--heal` | Performs one-time self-healing of legacy `kservicemenurc` configuration. |
+| `--heal` | Repairs the legacy `kservicemenurc` configuration. |
 | `--internal-sddm-apply` / `--internal-plasmalogin-apply` | Internal privileged root helpers invoked via `pkexec`. |
 
 ---

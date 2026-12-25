@@ -24,12 +24,13 @@
 ## Commands
 ```bash
 # Run QML compilation, SDDM export, URL encoding, and functional tests (headless, no side effects)
+# Every test file must import test_env first: it points HOME and XDG_* at a temporary folder
 QT_QPA_PLATFORM=offscreen python3 test_runner.py
 QT_QPA_PLATFORM=offscreen python3 test_functional.py
 python3 test_sddm.py
 
 # Image quality comparison with Plasma's default wallpaper (invisible session, no desktop changes; needs a GPU)
-./tools/benchmark_quality.py
+./tools/benchmark_quality.py               # add --scale 1.25 to test display scaling
 
 # Safe read-only CLI inspection (no desktop/system changes)
 python3 bin/set_wallpaper.py --get-info /path/to/image.jpg
