@@ -235,7 +235,7 @@ def builtin_sddm_theme():
         return ""
     return _sddm_theme_current(res.stdout.splitlines(), "")
 
-NO_SDDM_THEME = "Choose a login screen theme in System Settings first. SDDM's built-in one has a fixed background."
+NO_SDDM_THEME = "Choose a login screen theme in System Settings first."  # SDDM's built-in one has a fixed background
 
 def get_active_sddm_theme(themes_dir="/usr/share/sddm/themes"):
     """Name of the active SDDM theme, or "" if SDDM uses its built-in one (none set, or it is not installed)."""
