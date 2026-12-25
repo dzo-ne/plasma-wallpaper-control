@@ -4,6 +4,7 @@ Test runner to validate QML syntax, import resolution, and mathematical logic
 for the KDE Plasma 6 Interactive Crop Wallpaper plugin.
 """
 
+import test_env  # first: keeps the tests away from your settings
 import sys
 import os
 from PyQt6.QtWidgets import QApplication

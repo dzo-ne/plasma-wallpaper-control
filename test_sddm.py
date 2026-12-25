@@ -4,6 +4,7 @@ Unit and functional tests for SDDM export, multi-target wallpaper setting logic,
 and safe URL/path conversions (handling special characters like '#', '?', spaces).
 """
 
+import test_env  # first: keeps the tests away from your settings
 import os
 import sys
 import tempfile

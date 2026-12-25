@@ -4,6 +4,7 @@ Interactive / functional unit test for the interactive crop math logic
 and property updates in config.qml.
 """
 
+import test_env  # first: keeps the tests away from your settings
 import sys
 import os
 from PyQt6.QtWidgets import QApplication
