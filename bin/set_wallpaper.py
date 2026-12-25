@@ -234,20 +234,16 @@ def builtin_sddm_theme():
         return ""
     return _sddm_theme_current(res.stdout.splitlines(), "")
 
+NO_SDDM_THEME = "Choose a login screen theme in System Settings first. SDDM's built-in one has a fixed background."
+
 def get_active_sddm_theme(themes_dir="/usr/share/sddm/themes"):
-    """Name of the active SDDM theme, or an installed one (preferably 'breeze') if none is set."""
+    """Name of the active SDDM theme, or "" if SDDM uses its built-in one (none set, or it is not installed)."""
     current = read_sddm_theme_setting()
     if current is None:
         current = builtin_sddm_theme()
     if current and os.path.isdir(os.path.join(themes_dir, current)):
         return current
-    if os.path.isdir(os.path.join(themes_dir, "breeze")):
-        return "breeze"
-    if os.path.isdir(themes_dir):
-        themes = [d for d in os.listdir(themes_dir) if os.path.isdir(os.path.join(themes_dir, d))]
-        if themes:
-            return sorted(themes)[0]
-    return "breeze"
+    return ""
 
 def update_theme_conf(path, values, defaults):
     """
@@ -299,11 +295,9 @@ def apply_sddm_root(theme_name: str, temp_image_path: str, themes_dir="/usr/shar
         sys.exit(1)
 
     theme_dir = os.path.join(themes_dir, theme_name)
-    if not os.path.isdir(theme_dir):
-        theme_dir = os.path.join(themes_dir, "breeze")
-        if not os.path.isdir(theme_dir):
-            print(f"[!] SDDM theme directory not found: {theme_dir}", file=sys.stderr)
-            sys.exit(1)
+    if not theme_name or not os.path.isdir(theme_dir):
+        print(f"[!] SDDM theme directory not found: {theme_dir}", file=sys.stderr)
+        sys.exit(1)
 
     theme_dir = os.path.realpath(theme_dir)  # Debian's and Ubuntu's default themes are links
 
@@ -510,13 +504,16 @@ def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, cro
 
 def set_sddm_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     """Crops and exports the image, then prompts for root permissions via pkexec to update SDDM."""
+    theme = get_active_sddm_theme()
+    if not theme:
+        print(f"[!] {NO_SDDM_THEME}")
+        return False
     try:
         temp_crop = export_cropped_image(image_path, crop_x, crop_y, crop_w, crop_h, rotation=rotation, flip_h=flip_h, flip_v=flip_v)
     except Exception as e:
         print(f"[!] Error exporting cropped image for SDDM: {e}")
         return False
 
-    theme = get_active_sddm_theme()
     script_path = os.path.abspath(__file__)
 
     if not shutil.which("pkexec") and not shutil.which("sudo"):
@@ -680,6 +677,9 @@ def launch_crop_dialog(image_path):
 
     # Detected once per launch: the checkbox label and every apply below share this result
     login_backend, login_manager = detect_login_backend()
+    login_hint = ""  # why the login screen cannot be changed, if there is something the user can do about it
+    if login_backend == "sddm" and not get_active_sddm_theme():
+        login_backend, login_hint = "", NO_SDDM_THEME
 
     raw_path = from_file_url(image_path)
     img_url = to_file_url(raw_path)
@@ -761,6 +761,10 @@ def launch_crop_dialog(image_path):
         @pyqtProperty(str, constant=True)
         def loginManagerName(self):
             return login_manager
+
+        @pyqtProperty(str, constant=True)
+        def loginHint(self):
+            return login_hint
 
         @pyqtProperty(bool, notify=contextMenuChanged)
         def isContextMenuEnabled(self):

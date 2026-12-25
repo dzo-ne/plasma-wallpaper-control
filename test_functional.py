@@ -569,12 +569,14 @@ def test_dialog_login_checkbox(engine):
     from PyQt6.QtQml import QQmlContext
     print("\n--- Running login checkbox tests on CropDialogWindow.qml ---")
 
-    def make_stub(backend, manager):
+    def make_stub(backend, manager, hint=""):
         class Stub(QObject):
             @pyqtProperty(str, constant=True)
             def loginBackend(self): return backend
             @pyqtProperty(str, constant=True)
             def loginManagerName(self): return manager
+            @pyqtProperty(str, constant=True)
+            def loginHint(self): return hint
         return Stub()
 
     url = QUrl.fromLocalFile(os.path.abspath("contents/ui/CropDialogWindow.qml"))
@@ -584,6 +586,7 @@ def test_dialog_login_checkbox(engine):
         (make_stub("sddm", "sddm"), "Login Screen", True, None),
         (make_stub("plasmalogin", "plasmalogin"), "Login Screen", True, None),
         (make_stub("", "gdm"), "Login Screen", False, "Login screen wallpaper is not supported for gdm"),
+        (make_stub("", "sddm", "Choose a theme"), "Login Screen", False, "Choose a theme"),
         (make_stub("", ""), "Login Screen", False, "No supported login manager found"),
     ]
     for stub, text, enabled, tip in cases:

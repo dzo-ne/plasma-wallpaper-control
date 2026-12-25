@@ -439,7 +439,7 @@ def test_sddm_theme_detection():
     print("[*] Testing get_active_sddm_theme() ...")
     theme = get_active_sddm_theme()
     print(f"  [✓] Detected active SDDM theme: '{theme}'")
-    assert isinstance(theme, str) and len(theme) > 0
+    assert isinstance(theme, str)  # empty on systems without SDDM
 
 def test_sddm_config_order():
     print("[*] Testing that SDDM's configuration is read in SDDM's order ...")
@@ -485,11 +485,22 @@ def test_sddm_default_theme():
             assert get_active_sddm_theme(themes) == "debian-theme"
             set_wallpaper.read_sddm_theme_setting = lambda: "breeze"
             assert get_active_sddm_theme(themes) == "breeze"  # a configured theme wins
+            # SDDM uses its built-in theme here, which cannot show our image: no theme to change
+            for unusable in ("", "not-installed"):
+                set_wallpaper.read_sddm_theme_setting = lambda: unusable
+                assert get_active_sddm_theme(themes) == "", unusable
         finally:
             set_wallpaper.read_sddm_theme_setting, os.environ["PATH"] = original
 
         src = os.path.join(d, "crop.png")
         Image.new("RGB", (8, 4), (1, 2, 3)).save(src)
+        for unusable in ("", "not-installed"):
+            try:
+                set_wallpaper.apply_sddm_root(unusable, src, themes_dir=themes)
+                assert False, "should have exited"
+            except SystemExit as e:
+                assert e.code == 1
+        assert sorted(os.listdir(themes)) == ["breeze", "debian-breeze", "debian-theme"]
         try:
             set_wallpaper.apply_sddm_root("debian-theme", src, themes_dir=themes)
         except SystemExit as e:

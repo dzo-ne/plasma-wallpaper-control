@@ -709,7 +709,9 @@ Rectangle {
                 enabled: loginSupported && !isApplying
                 QQC2.ToolTip.visible: !loginSupported && hovered
                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                readonly property string unsupportedTip: hasBridge && wallpaperBridge.loginManagerName.length > 0
+                readonly property string unsupportedTip: hasBridge && wallpaperBridge.loginHint
+                    ? wallpaperBridge.loginHint
+                    : hasBridge && wallpaperBridge.loginManagerName.length > 0
                     ? "Login screen wallpaper is not supported for " + wallpaperBridge.loginManagerName
                     : "No supported login manager found"
                 QQC2.ToolTip.text: unsupportedTip

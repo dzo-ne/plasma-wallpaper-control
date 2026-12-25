@@ -123,7 +123,7 @@ Reads `[Theme] Current` from the same files as SDDM, in the same order. The last
 2. every file in `/etc/sddm.conf.d/`, sorted by name (System Settings writes `kde_settings.conf` here)
 3. `/etc/sddm.conf`
 
-If no file sets it, `sddm --example-config` names the theme built into SDDM (`debian-theme` on Debian, empty on most systems). If that is empty, or the theme is not installed, it falls back to `breeze` or the first folder under `/usr/share/sddm/themes/`.
+If no file sets it, `sddm --example-config` names the theme built into SDDM (`debian-theme` on Debian, empty on most systems). If that is empty, or the theme is not installed, SDDM shows its embedded theme, whose background cannot be changed. The function then returns an empty string, the checkbox is disabled with a hint (`loginHint`), and the CLI prints the same message.
 
 ### 4. Privilege Elevation via PolicyKit (`pkexec`)
 The GUI application never runs as root. Instead, the backend invokes a scoped root helper via `pkexec`:
