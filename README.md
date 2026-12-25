@@ -65,6 +65,10 @@ kpackagetool6 --type Plasma/Wallpaper --upgrade .
 3. Optionally rotate or flip the image with the **Rotate / flip** buttons (top right), adjust the crop selection, check your desired targets (**Desktop**, **Lockscreen**, and/or **Login Screen**), and click **Apply**.
 4. If the login screen is selected, confirm the standard KDE authentication prompt to apply the wallpaper to the login screen. With SDDM, a login theme must be chosen in System Settings first, because SDDM's built-in one has a fixed background.
 
+## Limitations
+
+- Images are not rotated automatically. Rotation saved in a photo's metadata (EXIF) is ignored, so some phone photos open sideways. Turn them with the **Rotate / flip** buttons.
+
 ## Uninstallation
 
 To remove the wallpaper package and the Dolphin context menu:
