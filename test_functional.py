@@ -517,6 +517,31 @@ def test_dialog_fits(engine):
         app.setFont(normal)
     print("[✓] All crop window controls fit at the minimum width, with errors, and on smaller screens")
 
+def test_shell_quoting(engine):
+    """File names never reach the shell as code."""
+    import shutil, subprocess
+    print("\n--- Running shell quoting tests ---")
+    marker = test_env.TEST_HOME + ".injected"
+    names = ["$(touch$IFS$HOME'.injected').png", "`touch$IFS$HOME.injected`.png", "a'; touch $HOME.injected; '.png",
+             'a"; touch $HOME.injected; ".png', "cost$100 $HOME \\ & | > *.png"]
+    for name in names:
+        path = os.path.join(test_env.TEST_HOME, name)
+        shutil.copyfile("/tmp/wallpaper_sample_16_9.png", path)
+        for url in ("file://" + path, QUrl.fromLocalFile(path).toString()):
+            component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath("contents/ui/config.qml")))
+            page = component.createWithInitialProperties({"cfg_Image": url, "cfg_ShowContextMenu": False})
+            assert page is not None, [e.toString() for e in component.errors()]
+            command = page.backendCommand(["--get-info", url])
+            command = command.toVariant() if hasattr(command, "toVariant") else command
+            args = subprocess.run(["sh", "-c", command.replace("'python3'", "printf '%s\\n'", 1)], capture_output=True, text=True)
+            assert args.stdout.splitlines()[1:] == ["--get-info", url], (url, args.stdout)
+            page.queryImageMetadata(url)
+            page.convertImageToSrgb()
+            QTest.qWait(500)
+            assert not os.path.exists(marker), f"a file name was run as a command: {name}"
+            page.deleteLater()
+    print("[✓] File names with shell characters are passed on unchanged and never run")
+
 def test_dialog_login_checkbox(engine):
     from PyQt6.QtCore import QObject, pyqtProperty
     from PyQt6.QtQml import QQmlContext
@@ -696,6 +721,7 @@ def test_config_logic():
     test_resize(engine)
     test_reset_image(engine)
     test_dialog_fits(engine)
+    test_shell_quoting(engine)
 
     print("[SUCCESS] All functional logic tests passed!")
     return True

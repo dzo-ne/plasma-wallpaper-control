@@ -138,7 +138,7 @@ In QML, `Image.source` is a `url` property backed by Qt's `QUrl`.
 - **Enforced Rule:** All image sources (`cfg_Image` / `rawImagePath`) passed to QML `Image` items are normalized and percent-encoded (`#` $\rightarrow$ `%23`, spaces $\rightarrow$ `%20`, `?` $\rightarrow$ `%3F`, `[` $\rightarrow$ `%5B`, `]` $\rightarrow$ `%5D`).
 - **Decoded Display Path (`pathField`):** While internal properties remain percent-encoded `file://` URIs, `pathField` binds its displayed text through `formatDisplayPath()` (with an active `Binding` when unfocused), stripping `file://` and decoding `%xx` sequences via `decodeURIComponent()` so users see a clean filesystem path (e.g., `/path/to/Image [q] (author).png`).
 - **Manual Input Sanitization:** When paths are typed or pasted into `pathField` in `config.qml`, `onEditingFinished` compares against the decoded display string and uses `toEncodedFileUrl()` to encode the input back into a valid `file://` URI before assigning to `cfg_Image`.
-- **Process Parameter Quoting:** Full `file://` URLs passed to backend command line invocations via `Plasma5Support.DataSource` preserve their scheme prefix and escape quotes to prevent shell interpretation issues or double-encoding.
+- **Process Parameter Quoting:** Commands for `Plasma5Support.DataSource` run in a shell, and file names are untrusted. Always build them with `backendCommand()` in `config.qml`, which single-quotes every argument. Double quotes are not enough: `$(...)` in a file name would run as a command.
 
 ---
 

@@ -84,7 +84,7 @@ ColumnLayout {
     Component.onCompleted: {
         handleImageChange(cfg_Image);
         if (cfg_ShowContextMenu) {
-            contextMenuSource.connectSource(`python3 "${backendBinPath}" --enable-context-menu`);
+            contextMenuSource.connectSource(backendCommand(["--enable-context-menu"]));
         }
     }
 
@@ -257,9 +257,9 @@ ColumnLayout {
             onToggled: {
                 cfg_ShowContextMenu = checked;
                 if (checked) {
-                    contextMenuSource.connectSource(`python3 "${backendBinPath}" --enable-context-menu`);
+                    contextMenuSource.connectSource(backendCommand(["--enable-context-menu"]));
                 } else {
-                    contextMenuSource.connectSource(`python3 "${backendBinPath}" --disable-context-menu`);
+                    contextMenuSource.connectSource(backendCommand(["--disable-context-menu"]));
                 }
             }
         }
@@ -892,11 +892,15 @@ ColumnLayout {
         return resolved.startsWith("file://") ? decodeURIComponent(resolved.slice(7)) : resolved;
     }
 
+    // Shell command running set_wallpaper.py. File names are untrusted: single quotes are the only quoting in
+    // which the shell expands nothing. Always build commands with this function.
+    function backendCommand(args) {
+        return ["python3", backendBinPath, ...args].map(arg => "'" + String(arg).replace(/'/g, "'\\''") + "'").join(" ");
+    }
+
     function queryImageMetadata(imagePath) {
         if (!imagePath) return;
-        const escapedPath = imagePath.replace(/"/g, '\\"');
-        const cmd = `python3 "${backendBinPath}" --get-info "${escapedPath}"`;
-        metadataSource.connectSource(cmd);
+        metadataSource.connectSource(backendCommand(["--get-info", imagePath]));
     }
 
     function convertImageToSrgb() {
@@ -906,9 +910,7 @@ ColumnLayout {
         }
         if (!rawImagePath) return;
         isConverting = true;
-        const escapedPath = rawImagePath.replace(/"/g, '\\"');
-        const cmd = `python3 "${backendBinPath}" --convert-image "${escapedPath}"`;
-        colorConvertSource.connectSource(cmd);
+        colorConvertSource.connectSource(backendCommand(["--convert-image", rawImagePath]));
     }
 
     // Non-sRGB / Wide Gamut Color Space Warning Note & sRGB Switch
