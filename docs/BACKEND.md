@@ -135,7 +135,7 @@ pkexec python3 bin/set_wallpaper.py --internal-sddm-apply <THEME> <TEMP_IMAGE>
 The privileged helper routine:
 - Copies the rendered crop into `/usr/share/sddm/themes/<THEME>/plasma_crop_wallpaper.<ext>`.
 - Applies safe permissions (`0o644`).
-- Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=plasma_crop_wallpaper.<ext>` and `type=image`.
+- Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=plasma_crop_wallpaper.<ext>` and `type=image`, using `update_theme_conf()`. It changes only those keys: don't use `configparser` here, which lowercases keys and drops comments.
 - Safely cleans up temporary files upon completion.
 
 ### 5. Login Backends (`detect_login_backend`)

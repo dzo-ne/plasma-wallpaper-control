@@ -217,6 +217,45 @@ def get_active_sddm_theme():
             return sorted(themes)[0]
     return "breeze"
 
+def update_theme_conf(path, values, defaults):
+    """
+    Sets `values` in the [General] section of an SDDM theme.conf.user, and `defaults` where the key is missing.
+    Everything else stays as it is: comments, other sections, and the case of keys, which matters to SDDM.
+    The file is replaced in one step, so a failure leaves the old one intact.
+    """
+    lines = []
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
+            lines = f.read().splitlines()
+
+    section, found, insert_at = None, set(), None
+    for i, line in enumerate(lines):
+        text = line.strip()
+        if text.startswith("[") and text.endswith("]"):
+            section = text[1:-1].strip()
+            if section == "General":
+                insert_at = i + 1
+        elif section == "General" and text and text[0] not in "#;" and "=" in text:
+            key = text.split("=", 1)[0].strip()
+            found.add(key)
+            insert_at = i + 1
+            if key in values:
+                lines[i] = f"{key}={values[key]}"
+    if insert_at is None:
+        lines.append("[General]")
+        insert_at = len(lines)
+    lines[insert_at:insert_at] = [f"{k}={v}" for k, v in {**defaults, **values}.items() if k not in found]
+
+    tmp_fd, tmp_path = tempfile.mkstemp(prefix=".theme.conf.user.", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8", errors="surrogateescape") as f:
+            f.write("\n".join(lines) + "\n")
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+    except BaseException:
+        os.remove(tmp_path)
+        raise
+
 def apply_sddm_root(theme_name: str, temp_image_path: str):
     """
     Executed as root via pkexec.
@@ -248,25 +287,8 @@ def apply_sddm_root(theme_name: str, temp_image_path: str):
         sys.exit(1)
 
     conf_user = os.path.join(theme_dir, "theme.conf.user")
-    cp = configparser.RawConfigParser()
-    if os.path.isfile(conf_user):
-        try:
-            cp.read(conf_user)
-        except Exception:
-            pass
-
-    if not cp.has_section("General"):
-        cp.add_section("General")
-
-    cp.set("General", "background", dest_filename)
-    cp.set("General", "type", "image")
-    if not cp.has_option("General", "showClock"):
-        cp.set("General", "showClock", "true")
-
     try:
-        with open(conf_user, "w", encoding="utf-8") as f:
-            cp.write(f)
-        os.chmod(conf_user, 0o644)
+        update_theme_conf(conf_user, {"background": dest_filename, "type": "image"}, {"showClock": "true"})
     except Exception as e:
         print(f"[!] Error writing {conf_user}: {e}", file=sys.stderr)
         sys.exit(1)

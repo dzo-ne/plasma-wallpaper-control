@@ -304,6 +304,30 @@ def test_plasmalogin_apply():
         assert not os.path.islink(dest_dir) and os.listdir(elsewhere) == []
     print("  [✓] copies as 0644, writes Greeter keys, replaces old files, refuses links and non-files")
 
+def test_theme_conf_update():
+    print("[*] Testing update_theme_conf() ...")
+    values, defaults = {"background": "new.png", "type": "image"}, {"showClock": "true"}
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "theme.conf.user")
+        def run(before):
+            if before is not None:
+                with open(path, "wb") as f:
+                    f.write(before)
+            set_wallpaper.update_theme_conf(path, values, defaults)
+            assert os.listdir(d) == ["theme.conf.user"] and os.stat(path).st_mode & 0o777 == 0o644
+            with open(path, "rb") as f:
+                return f.read()
+        before = (b"# my notes\n[Other]\nbackground=keep.png\n\n[General]\nFontSize=12\n; hint\nbackground = old.png\n"
+                  b"showClock=false\nName=\xc5\xbdalia \xff\nbroken line\n\n[Last]\nKey=1\n")
+        after = run(before)
+        assert after == before.replace(b"background = old.png", b"background=new.png").replace(
+            b"\xff\n", b"\xff\ntype=image\n"), after.decode(errors="replace")
+        assert run(None) == after, "a second run changed the file"
+        assert run(b"[Other]\na=1\n") == b"[Other]\na=1\n[General]\nshowClock=true\nbackground=new.png\ntype=image\n"
+        os.remove(path)
+        assert run(None) == b"[General]\nshowClock=true\nbackground=new.png\ntype=image\n"
+    print("  [✓] only our keys change; key case, comments and other sections are kept")
+
 def test_lockscreen_settings():
     print("[*] Testing set_lockscreen_wallpaper() ...")
     if not shutil.which("kwriteconfig6"):
@@ -397,6 +421,7 @@ def main():
     test_detect_login_backend()
     test_plasmalogin_apply()
     test_login_dispatch()
+    test_theme_conf_update()
     test_lockscreen_settings()
     test_cache_cleanup()
     test_resolve_targets()
