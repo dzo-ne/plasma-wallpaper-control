@@ -400,6 +400,8 @@ def apply_plasmalogin_root(temp_image_path: str, conf_path=PLASMALOGIN_CONF, use
                         "--key", "Image", to_file_url(dest_path)], check=True)
         subprocess.run(["kwriteconfig6", "--file", conf_path, *wallpaper_group,
                         "--key", "PreviewImage", "--delete"], check=True)
+        # kwriteconfig6 creates a missing file as 0600, which the greeter's own user cannot read
+        os.chmod(conf_path, 0o644)
     except (OSError, subprocess.CalledProcessError) as e:
         _fail_root(f"Error writing {conf_path}: {e}")
 

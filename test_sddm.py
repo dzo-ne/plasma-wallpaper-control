@@ -282,6 +282,13 @@ def test_plasmalogin_apply():
         assert sorted(os.listdir(dest_dir)) == ["login.jpg"]
         assert read_conf(conf, "Greeter", "Wallpaper", "org.kde.image", "General", "Image").endswith("/login.jpg")
 
+        # Many distributions ship no /etc/plasmalogin.conf: the one we create must be readable by the greeter
+        new_conf = os.path.join(d, "new.conf")
+        Image.new("RGB", (8, 4), (0, 0, 255)).save(src)
+        assert run_helper(src, home, new_conf) == 0
+        assert stat.S_IMODE(os.stat(new_conf).st_mode) == 0o644, oct(os.stat(new_conf).st_mode)
+        assert read_conf(new_conf, "Greeter", "WallpaperPluginId") == "org.kde.image"
+
         # The source must be a regular file: symlinks and directories are refused, nothing changes
         secret = os.path.join(d, "secret.txt")
         with open(secret, "w") as f:
