@@ -302,6 +302,23 @@ def test_plasmalogin_apply():
         assert not os.path.islink(dest_dir) and os.listdir(elsewhere) == []
     print("  [✓] copies as 0644, writes Greeter keys, replaces old files, refuses links and non-files")
 
+def test_cache_cleanup():
+    print("[*] Testing that converted images in use are kept ...")
+    import color_manager
+    cache = color_manager.get_cache_dir()
+    in_use = ["plain_1_srgb.png", "Žalia naktis_2_srgb.png", "a,b_3_srgb.png", "壁紙_4_srgb.png"]
+    for name in in_use + ["unused_5_srgb.png"]:
+        open(os.path.join(cache, name), "w").close()
+    config = os.environ["XDG_CONFIG_HOME"]
+    urls = [to_file_url(os.path.join(cache, name)) for name in in_use]
+    with open(os.path.join(config, "plasma-org.kde.plasma.desktop-appletsrc"), "w", encoding="utf-8") as f:
+        f.write("[Containments][1][Wallpaper]\n" + "".join(f"Image={u}\n" for u in urls[:3]))
+    with open(os.path.join(config, "kscreenlockerrc"), "w", encoding="utf-8") as f:
+        f.write(f"[Greeter]\nImage={urls[3]}\n")
+    color_manager.clean_cache()
+    assert sorted(os.listdir(cache)) == sorted(in_use), os.listdir(cache)
+    print("  [✓] kept with accents, spaces, commas and other scripts; unused ones removed")
+
 def test_login_dispatch():
     print("[*] Testing set_login_wallpaper() backend dispatch ...")
     calls = []
@@ -362,6 +379,7 @@ def main():
     test_detect_login_backend()
     test_plasmalogin_apply()
     test_login_dispatch()
+    test_cache_cleanup()
     test_resolve_targets()
     test_sddm_theme_detection()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")

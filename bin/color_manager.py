@@ -13,6 +13,7 @@ import os
 import io
 import hashlib
 from typing import Tuple, Dict, Any
+from urllib.parse import unquote
 
 try:
     from PIL import Image, ImageCms
@@ -99,21 +100,22 @@ def detect_color_profile(image_path: str) -> dict:
 def get_active_wallpaper_paths() -> set:
     """Returns absolute paths of all currently referenced wallpapers."""
     active = set()
+    config_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     cfg_paths = [
-        os.path.expanduser("~/.config/kscreenlockerrc"),
-        os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+        os.path.join(config_dir, "kscreenlockerrc"),
+        os.path.join(config_dir, "plasma-org.kde.plasma.desktop-appletsrc")
     ]
     for cfg in cfg_paths:
         if os.path.isfile(cfg):
             try:
-                with open(cfg, "r", errors="ignore") as f:
+                with open(cfg, "r", encoding="utf-8", errors="ignore") as f:
                     for line in f:
                         if "Image=" in line or "usersWallpapers=" in line:
                             val = line.split("=", 1)[1].strip()
-                            for item in val.split(","):
+                            for item in [val] + val.split(","):  # one path that may contain commas, or a list
                                 item = item.strip()
                                 if item.startswith("file://"):
-                                    item = item[7:]
+                                    item = unquote(item[7:])  # URLs are stored percent-encoded
                                 if item:
                                     active.add(os.path.abspath(item))
             except Exception:
