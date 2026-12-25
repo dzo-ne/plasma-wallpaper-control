@@ -13,7 +13,6 @@ import tempfile
 import subprocess
 import re
 import argparse
-import configparser
 from urllib.parse import quote, unquote
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -185,34 +184,44 @@ def detect_login_backend(dm_unit_path="/etc/systemd/system/display-manager.servi
         return "plasmalogin", "plasmalogin"
     return "", ""
 
+def read_sddm_theme_setting(sys_conf_dir="/usr/lib/sddm/sddm.conf.d", conf_dir="/etc/sddm.conf.d", conf_file="/etc/sddm.conf"):
+    """
+    The [Theme] Current value SDDM uses, or "". Reads the same files as SDDM (every file in the two folders, not
+    only *.conf) in the same order, and the last value wins. See ConfigBase::load() in SDDM's source.
+    """
+    files = []
+    for folder in (sys_conf_dir, conf_dir):
+        if os.path.isdir(folder):
+            files += [p for p in (os.path.join(folder, name) for name in sorted(os.listdir(folder))) if os.path.isfile(p)]
+    files.append(conf_file)
+
+    current = ""
+    for path in files:
+        section = ""
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.split("#", 1)[0].strip()
+                    if "=" in line:
+                        key, value = (part.strip() for part in line.split("=", 1))
+                        if section == "Theme" and key == "Current":
+                            current = value
+                    elif line.startswith("[") and line.endswith("]"):
+                        section = line[1:-1]
+        except OSError:
+            pass  # missing or unreadable: SDDM skips it too
+    return current
+
 def get_active_sddm_theme():
-    """Detects active SDDM theme name from system config files or defaults to 'breeze'."""
-    candidate_configs = [
-        "/etc/sddm.conf.d/kde_settings.conf",
-        "/etc/sddm.conf",
-    ]
-    if os.path.isdir("/etc/sddm.conf.d"):
-        for f in sorted(os.listdir("/etc/sddm.conf.d")):
-            if f.endswith(".conf") and f != "kde_settings.conf":
-                candidate_configs.append(os.path.join("/etc/sddm.conf.d", f))
-    candidate_configs.append("/usr/lib/sddm/sddm.conf.d/default.conf")
-
-    for cfg_path in candidate_configs:
-        if os.path.isfile(cfg_path):
-            try:
-                cp = configparser.ConfigParser()
-                cp.read(cfg_path)
-                if cp.has_section("Theme") and cp.has_option("Theme", "Current"):
-                    val = cp.get("Theme", "Current").strip()
-                    if val and os.path.isdir(os.path.join("/usr/share/sddm/themes", val)):
-                        return val
-            except Exception:
-                pass
-
-    if os.path.isdir("/usr/share/sddm/themes/breeze"):
+    """Name of the active SDDM theme, or an installed one (preferably 'breeze') if none is set."""
+    themes_dir = "/usr/share/sddm/themes"
+    current = read_sddm_theme_setting()
+    if current and os.path.isdir(os.path.join(themes_dir, current)):
+        return current
+    if os.path.isdir(os.path.join(themes_dir, "breeze")):
         return "breeze"
-    if os.path.isdir("/usr/share/sddm/themes"):
-        themes = [d for d in os.listdir("/usr/share/sddm/themes") if os.path.isdir(os.path.join("/usr/share/sddm/themes", d))]
+    if os.path.isdir(themes_dir):
+        themes = [d for d in os.listdir(themes_dir) if os.path.isdir(os.path.join(themes_dir, d))]
         if themes:
             return sorted(themes)[0]
     return "breeze"

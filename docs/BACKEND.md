@@ -118,11 +118,10 @@ SDDM (Simple Desktop Display Manager) operates outside user session context as a
 When SDDM is selected as a target, `set_wallpaper.py` uses Pillow to first apply the flips, then rotate the image clockwise by `Rotation` (`Image.transpose`; 90° clockwise is `ROTATE_270`) and then to calculate the exact pixel crop geometry `[left, top, right, bottom]` based on normalized `[CropX, CropY, CropWidth, CropHeight]` (relative to the flipped and rotated image), ensuring sRGB conversion is applied if the source image uses a wide color gamut. The cropped output is rendered to a temporary image with world-readable permissions (`0o644`).
 
 ### 3. Active Theme Detection (`get_active_sddm_theme`)
-The backend parses system configuration files in priority order to identify the current active theme:
-1. `/etc/sddm.conf.d/kde_settings.conf`
-2. `/etc/sddm.conf`
-3. `/etc/sddm.conf.d/*.conf`
-4. `/usr/lib/sddm/sddm.conf.d/default.conf`
+Reads `[Theme] Current` from the same files as SDDM, in the same order. The last value wins:
+1. every file in `/usr/lib/sddm/sddm.conf.d/`, sorted by name
+2. every file in `/etc/sddm.conf.d/`, sorted by name (System Settings writes `kde_settings.conf` here)
+3. `/etc/sddm.conf`
 5. Fallback: `breeze` or first available folder under `/usr/share/sddm/themes/`.
 
 ### 4. Privilege Elevation via PolicyKit (`pkexec`)

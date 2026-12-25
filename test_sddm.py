@@ -411,6 +411,29 @@ def test_sddm_theme_detection():
     print(f"  [✓] Detected active SDDM theme: '{theme}'")
     assert isinstance(theme, str) and len(theme) > 0
 
+def test_sddm_config_order():
+    print("[*] Testing that SDDM's configuration is read in SDDM's order ...")
+    with tempfile.TemporaryDirectory() as d:
+        dirs = [os.path.join(d, "usr"), os.path.join(d, "etc")]
+        def theme(files):
+            shutil.rmtree(d)
+            for folder in dirs:
+                os.makedirs(folder)
+            for name, content in files.items():
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(content if "\n" in content else f"[Theme]\nCurrent={content}\n")
+            return set_wallpaper.read_sddm_theme_setting(*dirs, os.path.join(d, "sddm.conf"))
+        assert theme({}) == ""
+        assert theme({"etc/kde_settings.conf": "a", "sddm.conf": "b"}) == "b"
+        assert theme({"etc/20-kubuntu.conf": "kubuntu", "etc/kde_settings.conf": "breeze"}) == "breeze"
+        assert theme({"etc/kde_settings.conf": "a", "etc/zz.conf": "b"}) == "b"
+        assert theme({"usr/00-distro.conf": "a", "usr/default.conf": "b", "etc/x": "c"}) == "c"
+        assert theme({"usr/99-distro.conf": "a"}) == "a"
+        assert theme({"etc/a.conf": "a", "etc/b.conf": "[Theme]\nFont=x\n[Users]\nCurrent=no\n"}) == "a"
+        assert theme({"etc/a.conf": "stray=1\n[Theme]\n#Current=no\nCurrent = maya # note\nCurrent=last\n"}) == "last"
+        assert theme({"etc/a.conf": "a", "sddm.conf": "[Theme]\nCurrent=\n"}) == ""
+    print("  [✓] last value wins: /usr/lib, then /etc/sddm.conf.d, then /etc/sddm.conf")
+
 def main():
     test_url_handling()
     test_export_cropped_image()
@@ -426,6 +449,7 @@ def main():
     test_cache_cleanup()
     test_resolve_targets()
     test_sddm_theme_detection()
+    test_sddm_config_order()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 
 if __name__ == "__main__":
