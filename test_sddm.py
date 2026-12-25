@@ -6,6 +6,8 @@ and safe URL/path conversions (handling special characters like '#', '?', spaces
 
 import test_env  # first: keeps the tests away from your settings
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 from PIL import Image
@@ -302,6 +304,22 @@ def test_plasmalogin_apply():
         assert not os.path.islink(dest_dir) and os.listdir(elsewhere) == []
     print("  [✓] copies as 0644, writes Greeter keys, replaces old files, refuses links and non-files")
 
+def test_lockscreen_settings():
+    print("[*] Testing set_lockscreen_wallpaper() ...")
+    if not shutil.which("kwriteconfig6"):
+        print("  [-] skipped: kwriteconfig6 not found")
+        return
+    assert set_wallpaper.set_lockscreen_wallpaper("/tmp/a b.png", -5.55e-17, 0.25, 0.5, 1.0000000000000002, 90, True, False)
+    group = ["--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General"]
+    def read(key, groups=group):
+        return subprocess.run(["kreadconfig6", "--file", "kscreenlockerrc", *groups, "--key", key],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    got = {k: read(k) for k in ("Image", "CropX", "CropY", "CropWidth", "CropHeight", "Rotation", "FlipHorizontal", "FlipVertical")}
+    assert got == {"Image": "file:///tmp/a%20b.png", "CropX": "0.0", "CropY": "0.25", "CropWidth": "0.5", "CropHeight": "1.0",
+                   "Rotation": "90", "FlipHorizontal": "true", "FlipVertical": "false"}, got
+    assert read("WallpaperPlugin", ["--group", "Greeter"]) == "org.kde.plasma.cropwallpaper"
+    print("  [✓] all settings written, also when rounding gives a tiny negative position")
+
 def test_cache_cleanup():
     print("[*] Testing that converted images in use are kept ...")
     import color_manager
@@ -379,6 +397,7 @@ def main():
     test_detect_login_backend()
     test_plasmalogin_apply()
     test_login_dispatch()
+    test_lockscreen_settings()
     test_cache_cleanup()
     test_resolve_targets()
     test_sddm_theme_detection()

@@ -234,6 +234,28 @@ def test_rotation_logic(engine):
     print("[✓] cropToRaw matches the Python export mapping for all rotations and flips")
     print("[✓] toggleFlip mirrors the displayed image at every rotation")
 
+def check_no_negative_crops(engine):
+    """Flipping or rotating a box at the image's far edge never gives a position below 0."""
+    component = QQmlComponent(engine)
+    component.setData(b"""import QtQuick
+import "rotation.js" as Rot
+Item {
+    function lowest() {
+        let low = 0;
+        for (let i = 1; i < 4000; i++) {
+            const w = 0.2 + 0.8 * i / 4000, h = w * 3024 / 4032 * 9 / 21;
+            const c = { x: 1 - w, y: 1 - h, width: w, height: h };
+            for (const r of [Rot.flipCrop(c, true, true), Rot.projectCrop(c, 90), Rot.projectCrop(c, 180), Rot.projectCrop(c, 270)])
+                low = Math.min(low, r.x, r.y);
+        }
+        return low;
+    }
+}""", QUrl.fromLocalFile(os.path.abspath("contents/ui/negative-test.qml")))
+    item = component.create()
+    assert item is not None, [e.toString() for e in component.errors()]
+    assert item.lowest() == 0, item.lowest()
+    print("[✓] Flips and rotations never give a negative crop position")
+
 def check_flip_image(obj):
     """flipImage() on config.qml / CropDialogWindow.qml: crop follows the image, axes swap on quarter turns."""
     keys = ("cfg_CropX", "cfg_CropY", "cfg_CropWidth", "cfg_CropHeight")
@@ -715,6 +737,7 @@ def test_config_logic():
     print("[✓] Responsive canvasHeight scales dynamically with window size")
 
     test_rotation_logic(engine)
+    check_no_negative_crops(engine)
     test_dialog_rotation(engine)
     test_dialog_login_checkbox(engine)
     test_wheel(engine)

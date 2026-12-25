@@ -29,17 +29,19 @@ function rotatedSize(iw, ih, rot) {
     return (r === 90 || r === 270) ? { width: ih, height: iw } : { width: iw, height: ih };
 }
 
+// The results below are kept at or above 0: rounding can otherwise give tiny negative positions.
+
 // Projects a normalized crop rectangle onto the image after it is additionally rotated
 // clockwise by deltaDegrees (negative values rotate anticlockwise).
 function projectCrop(crop, deltaDegrees) {
     const x = crop.x, y = crop.y, w = crop.width, h = crop.height;
     switch (normalizeRotation(deltaDegrees)) {
     case 90:
-        return { x: 1 - y - h, y: x, width: h, height: w };
+        return { x: Math.max(0, 1 - y - h), y: x, width: h, height: w };
     case 180:
-        return { x: 1 - x - w, y: 1 - y - h, width: w, height: h };
+        return { x: Math.max(0, 1 - x - w), y: Math.max(0, 1 - y - h), width: w, height: h };
     case 270:
-        return { x: y, y: 1 - x - w, width: h, height: w };
+        return { x: y, y: Math.max(0, 1 - x - w), width: h, height: w };
     default:
         return { x: x, y: y, width: w, height: h };
     }
@@ -48,8 +50,8 @@ function projectCrop(crop, deltaDegrees) {
 // Mirrors a normalized crop rectangle together with its image.
 function flipCrop(crop, horizontal, vertical) {
     return {
-        x: horizontal ? 1 - crop.x - crop.width : crop.x,
-        y: vertical ? 1 - crop.y - crop.height : crop.y,
+        x: horizontal ? Math.max(0, 1 - crop.x - crop.width) : crop.x,
+        y: vertical ? Math.max(0, 1 - crop.y - crop.height) : crop.y,
         width: crop.width,
         height: crop.height
     };

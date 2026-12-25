@@ -384,8 +384,13 @@ def find_qdbus():
             return path
     return None
 
+def clamp_crop(x, y, w, h):
+    """Limits a normalized crop to 0..1. Rounding can give tiny negative positions such as -5e-17."""
+    return tuple(max(0.0, min(1.0, float(v))) for v in (x, y, w, h))
+
 def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     img_url = to_file_url(image_path)
+    crop_x, crop_y, crop_w, crop_h = clamp_crop(crop_x, crop_y, crop_w, crop_h)
 
     js_script = f"""
     var allDesktops = desktops();
@@ -417,16 +422,27 @@ def set_desktop_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h
 
 def set_lockscreen_wallpaper(image_path, crop_x=0.0, crop_y=0.0, crop_w=1.0, crop_h=1.0, rotation=0, flip_h=False, flip_v=False):
     img_url = to_file_url(image_path)
+    crop_x, crop_y, crop_w, crop_h = clamp_crop(crop_x, crop_y, crop_w, crop_h)
+    plugin = "org.kde.plasma.cropwallpaper"
+    settings = {
+        "Image": img_url,
+        "CropX": crop_x, "CropY": crop_y, "CropWidth": crop_w, "CropHeight": crop_h,
+        "Rotation": normalize_rotation(rotation),
+        "FlipHorizontal": "true" if flip_h else "false",
+        "FlipVertical": "true" if flip_v else "false",
+    }
+
+    def write(groups, key, value):
+        cmd = ["kwriteconfig6", "--file", "kscreenlockerrc"]
+        for group in groups:
+            cmd += ["--group", group]
+        # "--": a value starting with "-" is not an option
+        subprocess.run(cmd + ["--key", key, "--", str(value)], check=True)
+
     try:
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", "org.kde.plasma.cropwallpaper"], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "Image", img_url], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropX", str(crop_x)], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropY", str(crop_y)], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropWidth", str(crop_w)], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "CropHeight", str(crop_h)], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "Rotation", str(normalize_rotation(rotation))], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "FlipHorizontal", "true" if flip_h else "false"], check=True)
-        subprocess.run(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.plasma.cropwallpaper", "--group", "General", "--key", "FlipVertical", "true" if flip_v else "false"], check=True)
+        for key, value in settings.items():
+            write(("Greeter", "Wallpaper", plugin, "General"), key, value)
+        write(("Greeter",), "WallpaperPlugin", plugin)  # last, so a failure above does not switch the plugin
         print(f"[✓] Lockscreen wallpaper updated to: {img_url}")
         return True
     except Exception as e:
