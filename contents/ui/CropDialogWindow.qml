@@ -699,7 +699,8 @@ Rectangle {
             QQC2.CheckBox {
                 id: loginCheckbox
                 objectName: "loginCheckbox"
-                readonly property bool hasBridge: typeof wallpaperBridge !== "undefined"
+                // null while the window closes
+                readonly property bool hasBridge: typeof wallpaperBridge !== "undefined" && wallpaperBridge !== null
                 // Backend (SDDM, Plasma Login, ...) is detected once per launch by the bridge; the label
                 // stays generic because users don't need to know which one is in use
                 readonly property bool loginSupported: !hasBridge || wallpaperBridge.loginBackend.length > 0

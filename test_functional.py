@@ -209,7 +209,7 @@ def test_rotation_logic(engine):
                         if rot:
                             region = region.transpose(transposes[rot])
                         assert exported.size == region.size, f"rot {rot} {c}: {exported.size} != {region.size}"
-                        assert list(exported.getdata()) == list(region.getdata()), f"rot {rot} flip {fh},{fv} {c}: pixel mismatch"
+                        assert exported.mode == region.mode and exported.tobytes() == region.tobytes(), f"rot {rot} flip {fh},{fv} {c}: pixel mismatch"
                 finally:
                     os.remove(out)
 
@@ -600,6 +600,13 @@ def test_dialog_login_checkbox(engine):
         assert cb.property("enabled") is enabled, (text, cb.property("enabled"))
         if tip is not None:
             assert cb.property("unsupportedTip") == tip, cb.property("unsupportedTip")
+        if stub is not None:  # the bridge goes away first when the window closes
+            from PyQt6.QtCore import qInstallMessageHandler
+            messages = []
+            previous = qInstallMessageHandler(lambda kind, context, text: messages.append(text))
+            ctx.setContextProperty("wallpaperBridge", None)
+            qInstallMessageHandler(previous)
+            assert not any("TypeError" in m for m in messages), messages
         dlg.deleteLater()
     print("[✓] Login checkbox label/enabled follow the bridge")
 
