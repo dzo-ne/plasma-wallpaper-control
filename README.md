@@ -20,6 +20,7 @@ Images are scaled on the GPU with a Lanczos filter, which keeps more fine detail
 - **Desktop Environment**: KDE Plasma 6.0 or newer
 - **Frameworks**: Qt 6, KDE Frameworks 6 (KF6)
 - **Dependencies**: Python 3, PyQt6, Pillow (`python3-pillow` / `python-pillow`), Polkit (`pkexec` for login screen support)
+- **Ubuntu / Kubuntu**: install `python3-pyqt6`, `python3-pyqt6.qtqml`, `python3-pyqt6.qtquick`, `python3-pil`, `pkexec` and `qdbus-qt6`.
 - **Fedora**: install the full `python3-pyqt6` (not only `python3-pyqt6-base`) and `qt6-qttools` (provides `qdbus-qt6`).
 
 ## Installation
