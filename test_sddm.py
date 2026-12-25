@@ -412,16 +412,29 @@ def test_missing_dependency_report():
     from PyQt6.QtWidgets import QMessageBox
     import io, contextlib
     shown = []
-    original = QMessageBox.critical
+    original = QMessageBox.critical, set_wallpaper.dependency_install_hint
+    set_wallpaper.dependency_install_hint = lambda: "sudo example install pyqt6"
     QMessageBox.critical = staticmethod(lambda parent, title, text: shown.append((title, text)))
     err = io.StringIO()
     try:
         with contextlib.redirect_stderr(err):
             set_wallpaper.report_missing_dependency(ModuleNotFoundError("No module named 'PyQt6.QtQuick'"))
     finally:
-        QMessageBox.critical = original
-    assert len(shown) == 1 and "PyQt6.QtQuick" in shown[0][1] and "python3-pyqt6" in shown[0][1], shown
+        QMessageBox.critical, set_wallpaper.dependency_install_hint = original
+    assert len(shown) == 1 and "PyQt6.QtQuick" in shown[0][1] and "sudo example install pyqt6" in shown[0][1], shown
     assert "PyQt6.QtQuick" in err.getvalue(), "message must also reach stderr for terminal users"
+    hint = set_wallpaper.dependency_install_hint
+    for release, ostree, expected in (
+        ({"ID": "fedora"}, False, "sudo dnf install python3-pyqt6 "),
+        ({"ID": "bazzite", "ID_LIKE": "fedora"}, True, "rpm-ostree install python3-pyqt6 "),
+        ({"ID": "debian"}, False, "sudo apt install python3-pyqt6 python3-pyqt6.qtqml python3-pyqt6.qtquick "),
+        ({"ID": "neon", "ID_LIKE": "ubuntu debian"}, False, "sudo apt install "),
+        ({"ID": "cachyos", "ID_LIKE": "arch"}, False, "sudo pacman -S python-pyqt6 "),
+        ({"ID": "opensuse-tumbleweed", "ID_LIKE": "opensuse suse"}, False,
+         f"sudo zypper install python3{sys.version_info.minor}-PyQt6 "),
+    ):
+        assert hint(release, ostree).startswith(expected), (release, hint(release, ostree))
+    assert hint({"ID": "somethingelse"}, False) == hint({}, False) == ""
     print("  [✓] dialog shown with module name and install hint, also printed to stderr")
 
 def test_resolve_targets():

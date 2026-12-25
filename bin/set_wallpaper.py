@@ -7,6 +7,7 @@ launching an interactive cropping window, or toggling Dolphin context menu integ
 
 import math
 import os
+import platform
 import sys
 import shutil
 import tempfile
@@ -644,14 +645,39 @@ def toggle_context_menu():
     else:
         enable_context_menu()
 
+def dependency_install_hint(os_release=None, ostree=None):
+    """The command that installs PyQt6 and Pillow on this distribution, or "" if it is not a known one."""
+    if os_release is None:
+        try:
+            os_release = platform.freedesktop_os_release()
+        except OSError:
+            os_release = {}
+    if ostree is None:
+        ostree = os.path.exists("/run/ostree-booted")
+    family = {os_release.get("ID", ""), *os_release.get("ID_LIKE", "").split()}
+    if "fedora" in family:
+        if ostree:
+            return "rpm-ostree install python3-pyqt6 python3-pillow   (then restart the computer)"
+        return "sudo dnf install python3-pyqt6 python3-pillow"
+    if family & {"debian", "ubuntu"}:
+        return "sudo apt install python3-pyqt6 python3-pyqt6.qtqml python3-pyqt6.qtquick python3-pil"
+    if "arch" in family:
+        return "sudo pacman -S python-pyqt6 python-pillow"
+    if family & {"suse", "opensuse"}:
+        python = f"python{sys.version_info.major}{sys.version_info.minor}"  # packages exist per Python version
+        return f"sudo zypper install {python}-PyQt6 {python}-Pillow"
+    return ""
+
 def report_missing_dependency(error):
     """Shows a missing-dependency error where the user can see it.
 
     The Dolphin service menu starts this script without a terminal, so a bare traceback is invisible.
     """
     message = (f"Wallpaper Control cannot start: {error}\n\n"
-               "The full PyQt6 package (with the QML/Quick modules) is required. "
-               "On Fedora: sudo dnf install python3-pyqt6")
+               "The full PyQt6 package (with the QML/Quick modules) is required.")
+    hint = dependency_install_hint()
+    if hint:
+        message += f" To install it, run:\n{hint}"
     print(f"[!] {message}", file=sys.stderr)
     try:
         from PyQt6.QtWidgets import QApplication, QMessageBox
