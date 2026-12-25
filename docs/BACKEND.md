@@ -123,7 +123,7 @@ Reads `[Theme] Current` from the same files as SDDM, in the same order. The last
 2. every file in `/etc/sddm.conf.d/`, sorted by name (System Settings writes `kde_settings.conf` here)
 3. `/etc/sddm.conf`
 
-If none is set, or that theme is not installed, it falls back to `breeze` or the first folder under `/usr/share/sddm/themes/`.
+If no file sets it, `sddm --example-config` names the theme built into SDDM (`debian-theme` on Debian, empty on most systems). If that is empty, or the theme is not installed, it falls back to `breeze` or the first folder under `/usr/share/sddm/themes/`.
 
 ### 4. Privilege Elevation via PolicyKit (`pkexec`)
 The GUI application never runs as root. Instead, the backend invokes a scoped root helper via `pkexec`:
@@ -135,7 +135,7 @@ pkexec python3 bin/set_wallpaper.py --internal-sddm-apply <THEME> <TEMP_IMAGE>
 The privileged helper routine:
 - Copies the rendered crop into `/usr/share/sddm/themes/<THEME>/plasma_crop_wallpaper.<ext>`.
 - Applies safe permissions (`0o644`).
-- Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=plasma_crop_wallpaper.<ext>` and `type=image`, using `update_theme_conf()`. It changes only those keys: don't use `configparser` here, which lowercases keys and drops comments.
+- Updates `/usr/share/sddm/themes/<THEME>/theme.conf.user` with `background=<full path of that image>` (Debian's theme loads its image from the `breeze` folder, so a plain file name is not found) and `type=image`, using `update_theme_conf()`. It changes only those keys: don't use `configparser` here, which lowercases keys and drops comments.
 - Safely cleans up temporary files upon completion.
 
 ### 5. Login Backends (`detect_login_backend`)

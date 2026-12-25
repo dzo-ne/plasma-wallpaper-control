@@ -192,9 +192,22 @@ def detect_login_backend(dm_unit_path="/etc/systemd/system/display-manager.servi
         return "plasmalogin", "plasmalogin"
     return "", ""
 
+def _sddm_theme_current(lines, current):
+    """The last [Theme] Current value in `lines`, parsed like SDDM does, or `current` if there is none."""
+    section = ""
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if "=" in line:
+            key, value = (part.strip() for part in line.split("=", 1))
+            if section == "Theme" and key == "Current":
+                current = value
+        elif line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+    return current
+
 def read_sddm_theme_setting(sys_conf_dir="/usr/lib/sddm/sddm.conf.d", conf_dir="/etc/sddm.conf.d", conf_file="/etc/sddm.conf"):
     """
-    The [Theme] Current value SDDM uses, or "". Reads the same files as SDDM (every file in the two folders, not
+    The configured [Theme] Current value, or None if no file sets it. Reads the same files as SDDM (every file in the two folders, not
     only *.conf) in the same order, and the last value wins. See ConfigBase::load() in SDDM's source.
     """
     files = []
@@ -203,27 +216,29 @@ def read_sddm_theme_setting(sys_conf_dir="/usr/lib/sddm/sddm.conf.d", conf_dir="
             files += [p for p in (os.path.join(folder, name) for name in sorted(os.listdir(folder))) if os.path.isfile(p)]
     files.append(conf_file)
 
-    current = ""
+    current = None
     for path in files:
-        section = ""
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    line = line.split("#", 1)[0].strip()
-                    if "=" in line:
-                        key, value = (part.strip() for part in line.split("=", 1))
-                        if section == "Theme" and key == "Current":
-                            current = value
-                    elif line.startswith("[") and line.endswith("]"):
-                        section = line[1:-1]
+                current = _sddm_theme_current(f, current)
         except OSError:
             pass  # missing or unreadable: SDDM skips it too
     return current
 
-def get_active_sddm_theme():
+def builtin_sddm_theme():
+    """The theme SDDM was built to use when no file sets one: "debian-theme" on Debian, empty on most systems."""
+    try:
+        # Prints SDDM's built-in defaults and exits; it does not start SDDM or read its configuration
+        res = subprocess.run(["sddm", "--example-config"], capture_output=True, text=True, errors="replace", timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return _sddm_theme_current(res.stdout.splitlines(), "")
+
+def get_active_sddm_theme(themes_dir="/usr/share/sddm/themes"):
     """Name of the active SDDM theme, or an installed one (preferably 'breeze') if none is set."""
-    themes_dir = "/usr/share/sddm/themes"
     current = read_sddm_theme_setting()
+    if current is None:
+        current = builtin_sddm_theme()
     if current and os.path.isdir(os.path.join(themes_dir, current)):
         return current
     if os.path.isdir(os.path.join(themes_dir, "breeze")):
@@ -273,7 +288,7 @@ def update_theme_conf(path, values, defaults):
         os.remove(tmp_path)
         raise
 
-def apply_sddm_root(theme_name: str, temp_image_path: str):
+def apply_sddm_root(theme_name: str, temp_image_path: str, themes_dir="/usr/share/sddm/themes"):
     """
     Executed as root via pkexec.
     Copies cropped image into /usr/share/sddm/themes/<theme_name>/ and
@@ -283,12 +298,14 @@ def apply_sddm_root(theme_name: str, temp_image_path: str):
         print(f"[!] Cropped image not found: {temp_image_path}", file=sys.stderr)
         sys.exit(1)
 
-    theme_dir = os.path.join("/usr/share/sddm/themes", theme_name)
+    theme_dir = os.path.join(themes_dir, theme_name)
     if not os.path.isdir(theme_dir):
-        theme_dir = "/usr/share/sddm/themes/breeze"
+        theme_dir = os.path.join(themes_dir, "breeze")
         if not os.path.isdir(theme_dir):
             print(f"[!] SDDM theme directory not found: {theme_dir}", file=sys.stderr)
             sys.exit(1)
+
+    theme_dir = os.path.realpath(theme_dir)  # Debian's and Ubuntu's default themes are links
 
     ext = os.path.splitext(temp_image_path)[1]
     if not ext:
@@ -305,7 +322,8 @@ def apply_sddm_root(theme_name: str, temp_image_path: str):
 
     conf_user = os.path.join(theme_dir, "theme.conf.user")
     try:
-        update_theme_conf(conf_user, {"background": dest_filename, "type": "image"}, {"showClock": "true"})
+        # Full path: some themes, such as Debian's, load the image from another theme's folder
+        update_theme_conf(conf_user, {"background": dest_path, "type": "image"}, {"showClock": "true"})
     except Exception as e:
         print(f"[!] Error writing {conf_user}: {e}", file=sys.stderr)
         sys.exit(1)

@@ -453,7 +453,7 @@ def test_sddm_config_order():
                 with open(os.path.join(d, name), "w") as f:
                     f.write(content if "\n" in content else f"[Theme]\nCurrent={content}\n")
             return set_wallpaper.read_sddm_theme_setting(*dirs, os.path.join(d, "sddm.conf"))
-        assert theme({}) == ""
+        assert theme({}) is None
         assert theme({"etc/kde_settings.conf": "a", "sddm.conf": "b"}) == "b"
         assert theme({"etc/20-kubuntu.conf": "kubuntu", "etc/kde_settings.conf": "breeze"}) == "breeze"
         assert theme({"etc/kde_settings.conf": "a", "etc/zz.conf": "b"}) == "b"
@@ -463,6 +463,42 @@ def test_sddm_config_order():
         assert theme({"etc/a.conf": "stray=1\n[Theme]\n#Current=no\nCurrent = maya # note\nCurrent=last\n"}) == "last"
         assert theme({"etc/a.conf": "a", "sddm.conf": "[Theme]\nCurrent=\n"}) == ""
     print("  [✓] last value wins: /usr/lib, then /etc/sddm.conf.d, then /etc/sddm.conf")
+
+def test_sddm_default_theme():
+    print("[*] Testing SDDM's built-in default theme ...")
+    with tempfile.TemporaryDirectory() as d:
+        # Stand-in for Debian's sddm, whose built-in default is a link to another theme
+        fake_sddm = os.path.join(d, "sddm")
+        with open(fake_sddm, "w") as f:
+            f.write('#!/bin/sh\n[ "$*" = --example-config ] || exit 1\n'
+                    'printf "[Theme]\\n# Current theme name\\nCurrent=debian-theme\\n\\n[Users]\\nCurrent=no\\n"\n')
+        os.chmod(fake_sddm, 0o755)
+        themes = os.path.join(d, "themes")
+        for name in ("breeze", "debian-breeze"):
+            os.makedirs(os.path.join(themes, name))
+        os.symlink(os.path.join(themes, "debian-breeze"), os.path.join(themes, "debian-theme"))
+
+        original = set_wallpaper.read_sddm_theme_setting, os.environ["PATH"]
+        try:
+            os.environ["PATH"] = d + os.pathsep + original[1]
+            set_wallpaper.read_sddm_theme_setting = lambda: None
+            assert get_active_sddm_theme(themes) == "debian-theme"
+            set_wallpaper.read_sddm_theme_setting = lambda: "breeze"
+            assert get_active_sddm_theme(themes) == "breeze"  # a configured theme wins
+        finally:
+            set_wallpaper.read_sddm_theme_setting, os.environ["PATH"] = original
+
+        src = os.path.join(d, "crop.png")
+        Image.new("RGB", (8, 4), (1, 2, 3)).save(src)
+        try:
+            set_wallpaper.apply_sddm_root("debian-theme", src, themes_dir=themes)
+        except SystemExit as e:
+            assert e.code == 0
+        image = os.path.join(os.path.realpath(themes), "debian-breeze", "plasma_crop_wallpaper.png")
+        assert os.path.isfile(image) and os.listdir(os.path.join(themes, "breeze")) == []
+        with open(os.path.join(themes, "debian-breeze", "theme.conf.user")) as f:
+            assert f"background={image}\n" in f.read()
+    print("  [✓] the default theme is found, and the image is stored there with its full path")
 
 def main():
     test_url_handling()
@@ -481,6 +517,7 @@ def main():
     test_resolve_targets()
     test_sddm_theme_detection()
     test_sddm_config_order()
+    test_sddm_default_theme()
     print("\n[SUCCESS] All SDDM backend and URL unit tests passed!")
 
 if __name__ == "__main__":
