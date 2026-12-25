@@ -15,6 +15,7 @@ Needs: KDE Plasma 6 (Wayland), PyQt6 with QtQuick, Pillow, dbus-run-session.
 """
 
 import argparse
+import json
 import math
 import os
 import random
@@ -41,6 +42,16 @@ DBUS_CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Confi
 # Minimal stand-in for Plasma's WallpaperItem, which only exists inside plasmashell
 WALLPAPER_ITEM = """import QtQuick
 Item { property bool loading: false; property var configuration: null; signal openUrlRequested(url u) }
+"""
+
+
+# Requests the image at the same size as org.kde.image's main.qml does
+STOCK_WALLPAPER = """import QtQuick
+import "file://%s"
+StaticImageComponent {
+    sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+    fillMode: Image.PreserveAspectCrop
+}
 """
 
 
@@ -72,9 +83,9 @@ def make_image(job):
     img.save(path_base + ".jpg", quality=95)
 
 
-def render(plugin, image, output, width, height, work):
-    """Child process inside the private session: shows one wallpaper and captures the window."""
-    from PyQt6.QtCore import QTimer, QUrl, QSizeF
+def render(plugin, image, output, width, height, work, scale):
+    """Child process inside the private session: shows one wallpaper and captures the window (width x height pixels)."""
+    from PyQt6.QtCore import QTimer, QUrl
     from PyQt6.QtGui import QGuiApplication, QSurfaceFormat
     from PyQt6.QtQuick import QQuickView, QSGRendererInterface
 
@@ -86,11 +97,11 @@ def render(plugin, image, output, width, height, work):
     app = QGuiApplication([])
     view = QQuickView()
     view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
-    view.resize(width, height)
+    view.resize(round(width / scale), round(height / scale))
     url = QUrl.fromLocalFile(image)
     if plugin == "default":
-        qml = find_stock_component()
-        view.setInitialProperties({"source": url, "sourceSize": QSizeF(width, height), "fillMode": 2})
+        qml = os.path.join(work, "stock.qml")
+        view.setInitialProperties({"source": url})
     else:
         qml = os.path.join(work, "ours", "main.qml")
         view.setInitialProperties({"configuration": {
@@ -116,6 +127,11 @@ def render(plugin, image, output, width, height, work):
                 app.exit(1)
             return
         shot = view.grabWindow()
+        if (shot.width(), shot.height()) != (width, height):
+            if state["tries"] > 60:
+                print(f"Timed out: the window is {shot.width()}x{shot.height()} pixels; is the scale not supported?", file=sys.stderr)
+                app.exit(1)
+            return
         samples = {shot.pixel(x, y) for x in range(5, width, width // 20) for y in range(5, height, height // 20)}
         if len(samples) > 1 and shot == state["last"]:
             app.exit(0 if shot.save(output) else 1)
@@ -164,13 +180,18 @@ def compare(job):
     return 100 * detail(shot) / detail(ideal), (math.inf if mse == 0 else 10 * math.log10(255 ** 2 / mse))
 
 
-def run_session(work, width, height, jobs):
+def run_session(work, width, height, jobs, scale):
     """Inside the private session: renders every image with both plugins."""
+    if scale != 1:
+        listing = subprocess.run(["kscreen-doctor", "--json"], capture_output=True, text=True, timeout=20).stdout
+        name = json.loads(listing)["outputs"][0]["name"]
+        subprocess.run(["kscreen-doctor", f"output.{name}.scale.{scale}"], timeout=20)
+
     def one(job):
         plugin, name, ext = job
         cmd = [sys.executable, os.path.abspath(__file__), "--internal-render", plugin,
                os.path.join(work, f"{name}.{ext}"), os.path.join(work, f"{plugin}-{name}-{ext}.png"),
-               str(width), str(height), work]
+               str(width), str(height), work, str(scale)]
         return subprocess.run(cmd).returncode
     with ThreadPoolExecutor(jobs) as pool:
         codes = list(pool.map(one, [(p, str(i), e) for i in range(len(SCALES)) for e in FORMATS for p in PLUGINS]))
@@ -192,12 +213,14 @@ def prepare_plugin(work):
         f.write(WALLPAPER_ITEM)
 
 
-def benchmark(width, height, jobs, work):
+def benchmark(width, height, jobs, work, scale):
     sizes = [(round(width * s), round(height * s)) for s in SCALES.values()]
     print("Generating test images...", file=sys.stderr)
     with ProcessPoolExecutor(jobs) as pool:
         list(pool.map(make_image, [(os.path.join(work, str(i)), w, h, width) for i, (w, h) in enumerate(sizes)]))
     prepare_plugin(work)
+    with open(os.path.join(work, "stock.qml"), "w", encoding="utf-8") as f:
+        f.write(STOCK_WALLPAPER % os.path.dirname(find_stock_component()))
 
     print("Rendering in an invisible session...", file=sys.stderr)
     runtime = {"XDG_CONFIG_HOME": "config", "XDG_CACHE_HOME": "cache", "XDG_DATA_HOME": "data", "XDG_STATE_HOME": "state"}
@@ -213,7 +236,7 @@ def benchmark(width, height, jobs, work):
     launcher = os.path.join(work, "session.sh")
     with open(launcher, "w") as f:
         f.write('#!/bin/sh\nexport QT_QPA_PLATFORM=wayland\n'
-                f'exec "{sys.executable}" "{os.path.abspath(__file__)}" --internal-session "{work}" {width} {height} {jobs}\n')
+                f'exec "{sys.executable}" "{os.path.abspath(__file__)}" --internal-session "{work}" {width} {height} {jobs} {scale}\n')
     os.chmod(launcher, 0o755)
     log_path = os.path.join(work, "session.log")
     with open(log_path, "w") as log:
@@ -236,7 +259,7 @@ def benchmark(width, height, jobs, work):
         detail, psnr = results[i, e, p]
         return "pixel-exact" if psnr == math.inf else f"{detail:.0f}% ({psnr:.0f} dB)"
 
-    print(f"Fine detail kept on a {width}×{height} screen (100% is ideal), and PSNR (higher is closer to ideal):\n")
+    print(f"Fine detail kept on a {width}×{height} screen at {scale * 100:g}% scale (100% detail is ideal), and PSNR (higher is closer to ideal):\n")
     print("| Image size vs. screen | Plasma default, JPEG | Plasma default, PNG | Wallpaper Control, JPEG | Wallpaper Control, PNG |")
     print("|---|---|---|---|---|")
     for i, (label, (w, h)) in enumerate(zip(SCALES, sizes)):
@@ -245,16 +268,17 @@ def benchmark(width, height, jobs, work):
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--internal-render":
-        plugin, image, output, width, height, work = sys.argv[2:]
-        render(plugin, image, output, int(width), int(height), work)
+        plugin, image, output, width, height, work, scale = sys.argv[2:]
+        render(plugin, image, output, int(width), int(height), work, float(scale))
     if len(sys.argv) > 1 and sys.argv[1] == "--internal-session":
-        work, width, height, jobs = sys.argv[2:]
-        run_session(work, int(width), int(height), int(jobs))
+        work, width, height, jobs, scale = sys.argv[2:]
+        run_session(work, int(width), int(height), int(jobs), float(scale))
         return
 
     parser = argparse.ArgumentParser(description="Compare this plugin's image quality with Plasma's default wallpaper. "
                                                  "Runs in an invisible session; your desktop is not touched.")
     parser.add_argument("--size", default="1920x1080", metavar="WxH", help="screen size to test (default: %(default)s)")
+    parser.add_argument("--scale", type=float, default=1.0, metavar="FACTOR", help="display scale, such as 1.25 or 1.5 (default: 1)")
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1), help="parallel jobs (default: %(default)s)")
     parser.add_argument("--keep", metavar="DIR", help="keep the test images and captures in this new directory")
     args = parser.parse_args()
@@ -265,7 +289,11 @@ def main():
     except ValueError:
         parser.error("--size must look like 1920x1080")
 
-    missing = [tool for tool in ("dbus-run-session", "kwin_wayland") if not shutil.which(tool)]
+    if not 1 <= args.scale <= 3 or any(abs(v / args.scale - round(v / args.scale)) > 1e-6 for v in (width, height)):
+        parser.error("--scale must be between 1 and 3 and divide the screen size into whole numbers")
+
+    tools = ["dbus-run-session", "kwin_wayland"] + (["kscreen-doctor"] if args.scale != 1 else [])
+    missing = [tool for tool in tools if not shutil.which(tool)]
     try:
         import PIL.Image, PyQt6.QtQuick  # noqa: F401,E401
     except ImportError as e:
@@ -278,10 +306,10 @@ def main():
     if args.keep:
         work = os.path.abspath(args.keep)
         os.makedirs(work)  # fails if it exists, so nothing gets overwritten
-        benchmark(width, height, max(1, args.jobs), work)
+        benchmark(width, height, max(1, args.jobs), work, args.scale)
     else:
         with tempfile.TemporaryDirectory(prefix="quality-benchmark-") as work:
-            benchmark(width, height, max(1, args.jobs), work)
+            benchmark(width, height, max(1, args.jobs), work, args.scale)
 
 
 if __name__ == "__main__":

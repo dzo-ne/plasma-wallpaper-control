@@ -19,6 +19,8 @@ Fine detail kept on a 1920×1080 screen. 100% is ideal; well above 100% means ja
 
 The biggest gains are with large JPEGs. At 2× and 4× the difference is hard to see. A crop within 2 pixels of the screen's resolution is shown pixel-exact, without any scaling.
 
+Display scaling of 125% and 150% gives the same results with Qt 6.11 or newer. Older Qt versions don't tell the plugin the exact scale, so it keeps about 95% there, and about 80% when the image already matches the screen. Scales of 100% and 200% are not affected.
+
 ## Resource Use
 
 - **While in use:** the same as Plasma's default. Both keep a screen-sized picture in video memory (about 8 MB at 1920×1080) and draw it on the GPU. The filter does not run again until the image, crop, rotation, flip or screen size changes.
@@ -35,6 +37,6 @@ To run the comparison yourself (about 15 seconds):
 ./tools/benchmark_quality.py
 ```
 
-It needs Plasma 6 on Wayland, PyQt6 and Pillow. Everything runs in an invisible KWin session with its own empty configuration, so your desktop and settings are neither read nor changed. Use `--size 2560x1440` to test another screen size and `--keep DIR` to keep the images. The output also includes PSNR, which measures how close the pixels are to the ideal. Results can differ slightly with other Qt, Plasma and Pillow versions.
+It needs Plasma 6 on Wayland, PyQt6 and Pillow. Everything runs in an invisible KWin session with its own empty configuration, so your desktop and settings are neither read nor changed. Use `--size 2560x1440` to test another screen size, `--scale 1.25` for display scaling, and `--keep DIR` to keep the images. The output also includes PSNR, which measures how close the pixels are to the ideal. Results can differ slightly with other Qt, Plasma and Pillow versions.
 
 See [Scaling Quality](FRONTEND.md#scaling-quality) for the implementation.

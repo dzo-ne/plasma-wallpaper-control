@@ -55,6 +55,11 @@ WallpaperItem {
     // 1 = PreserveAspectCrop (default, prevents distortion), 2 = Stretch
     readonly property bool stretch: root.configuration?.FillMode === 2
 
+    // Device pixels per logical pixel. Screen.devicePixelRatio is rounded up on Wayland (125% gives 2), only the
+    // window knows the real ratio, and QML can read it since Qt 6.11.
+    readonly property bool exactPixelRatio: root.Window.window?.devicePixelRatio > 0
+    readonly property real pixelRatio: exactPixelRatio ? root.Window.window.devicePixelRatio : Screen.devicePixelRatio
+
     // Normalized crop mapped onto the raw (unrotated, unflipped) source image
     readonly property rect rawCrop: {
         const rawCropX = root.configuration?.CropX ?? 0.0;
@@ -149,8 +154,8 @@ WallpaperItem {
         readonly property var src: imageProbe
         readonly property real turn: root.imageRotation / 90
         readonly property point flip: Qt.point(root.flipHorizontal ? 1 : 0, root.flipVertical ? 1 : 0)
-        readonly property size outSize: Qt.size(Math.max(1, Math.round(width * Screen.devicePixelRatio)),
-                                                Math.max(1, Math.round(height * Screen.devicePixelRatio)))
+        readonly property size outSize: Qt.size(Math.max(1, Math.round(width * root.pixelRatio)),
+                                                Math.max(1, Math.round(height * root.pixelRatio)))
         readonly property rect box: Rotation.fitBox(root.rawCrop, imageProbe.implicitWidth, imageProbe.implicitHeight,
                                                     root.quarterTurn ? outSize.height : outSize.width,
                                                     root.quarterTurn ? outSize.width : outSize.height,
@@ -167,7 +172,7 @@ WallpaperItem {
         anchors.fill: parent
         sourceItem: scaledImage
         textureSize: scaledImage.outSize
-        smooth: false
+        smooth: !root.exactPixelRatio // the picture may be larger than the screen then, so scale it down smoothly
         live: imageProbe.status === Image.Ready
 
         // Set while waiting for the final update. Never release the image before the GPU has drawn it.
@@ -222,8 +227,8 @@ WallpaperItem {
             if (imageProbe.status !== Image.Ready || !(origW > 0 && origH > 0 && width > 0 && height > 0)) {
                 return Qt.size(0, 0);
             }
-            const scale = Math.min(1.0, Math.max(width * Screen.devicePixelRatio / (root.rawCrop.width * origW),
-                                                 height * Screen.devicePixelRatio / (root.rawCrop.height * origH)));
+            const scale = Math.min(1.0, Math.max(width * root.pixelRatio / (root.rawCrop.width * origW),
+                                                 height * root.pixelRatio / (root.rawCrop.height * origH)));
             return Qt.size(Math.max(1, Math.round(origW * scale)), Math.max(1, Math.round(origH * scale)));
         }
         sourceSize: decodeSize
